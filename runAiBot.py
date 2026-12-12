@@ -114,7 +114,10 @@ failed_count = 0
 skip_count = 0
 dailyEasyApplyLimitReached = False
 
-re_experience = re.compile(r'[(]?\s*(\d+)\s*[)]?\s*[-to]*\s*\d*[+]*\s*year[s]?', re.IGNORECASE)
+re_experience = re.compile(
+    r'[(]?\s*(\d+)\s*[)]?\s*(?:[-–—]\s*\d+|to\s*\d+|\+)?\s*year[s]?\b',
+    re.IGNORECASE,
+)
 
 desired_salary_lakhs = str(round(desired_salary / 100000, 2))
 desired_salary_monthly = str(round(desired_salary/12, 2))
@@ -919,15 +922,53 @@ def check_blacklist(
 
 # Function to extract years of experience required from About Job
 def extract_years_of_experience(text: str) -> int:
-    # Extract all patterns like '10+ years', '5 years', '3-5 years', etc.
-    matches = re.findall(re_experience, text)
-    if len(matches) == 0: 
+    matches = list(re_experience.finditer(text))
+    if not matches:
         print_lg(f'\n{text}\n\nCouldn\'t find experience requirement in About the Job!')
         return 0
-    return max([int(match) for match in matches if int(match) <= 12])
+
+    experience_matches = []
+    for match in matches:
+        sentence = next(
+            (part for part in re.finditer(r'[^.!?\n]+', text)
+             if part.start() <= match.start() < part.end()),
+            None,
+        )
+        if sentence:
+            relative_start = match.start() - sentence.start()
+            context = sentence.group()[
+                max(0, relative_start - 40):
+                relative_start + len(match.group()) + 60
+            ]
+            if re.search(r'\bexperience\b', context, re.IGNORECASE):
+                experience_matches.append(match)
+
+    relevant_matches = experience_matches or matches
+    years = [int(match.group(1)) for match in relevant_matches if int(match.group(1)) <= 12]
+    return max(years, default=0)
+
+
+def expand_job_description() -> None:
+    if driver is None:
+        return
+
+    more_xpath = "//*[contains(@class,'jobs-description')]//span[normalize-space(.)='more']"
+    for more in driver.find_elements(By.XPATH, more_xpath):
+        try:
+            if not more.is_displayed():
+                continue
+            more.click()
+            buffer(click_gap)
+            return
+        except StaleElementReferenceException:
+            continue
+        except (ElementClickInterceptedException, ElementNotInteractableException) as e:
+            logger.warning("Could not expand the job description (%s).", type(e).__name__)
 
 
 def read_job_description_text() -> str:
+    expand_job_description()
+
     for class_name in (
         "jobs-description-content__text",
         "jobs-description__content",

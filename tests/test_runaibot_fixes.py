@@ -810,6 +810,20 @@ def test_reads_job_description_from_modern_linkedin_selector(bot, monkeypatch):
     assert searched == ["jobs-description-content__text"]
 
 
+def test_expands_job_description_before_reading_text(bot, monkeypatch):
+    more_xpath = "//*[contains(@class,'jobs-description')]//span[normalize-space(.)='more']"
+    more = FakeElement(text=" more")
+    driver = FakeElement(children={more_xpath: [more]})
+    description = FakeElement(text="HR Operations Manager. 5 years of experience.")
+
+    monkeypatch.setattr(bot, "driver", driver)
+    monkeypatch.setattr(bot, "buffer", lambda *args: None)
+    monkeypatch.setattr(bot, "find_by_class", lambda *args: description)
+
+    assert bot.read_job_description_text() == description.text
+    assert more.clicked
+
+
 def test_reads_job_description_from_about_the_job_section(bot, monkeypatch):
     description = FakeElement(text="Responsibilities include developing and testing software.")
 
@@ -1028,6 +1042,29 @@ def test_unknown_experience_requirement_does_not_skip_job(bot, monkeypatch):
     _description, experience, skip, reason, _message = bot.get_job_description()
 
     assert experience == 0
+    assert skip is False
+    assert reason is None
+
+
+def test_experience_uses_job_requirement_instead_of_company_expertise(bot, monkeypatch):
+    description = (
+        "With 10 years of deep expertise, we build automation tools and solve "
+        "high-impact database challenges.\n"
+        "We are looking for an Associate Software Developer with 1–2 years of "
+        "experience in software development.\n"
+        "Experience: 1–2 Years."
+    )
+    monkeypatch.setattr(bot, "read_job_description_text", lambda: description)
+    monkeypatch.setattr(bot, "current_experience", 1)
+    monkeypatch.setattr(bot, "security_clearance", True)
+    monkeypatch.setattr(bot, "require_visa", "No")
+    monkeypatch.setattr(bot, "did_masters", False)
+    monkeypatch.setattr(bot, "find_bad_word", lambda *args, **kwargs: None)
+    monkeypatch.setattr(bot, "print_lg", lambda *args, **kwargs: None)
+
+    _description, experience, skip, reason, _message = bot.get_job_description()
+
+    assert experience == 1
     assert skip is False
     assert reason is None
 

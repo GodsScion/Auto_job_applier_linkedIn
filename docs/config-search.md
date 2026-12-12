@@ -8,15 +8,15 @@ the **Search** and **Filters** tabs of the control panel.
 | Setting | What it is |
 |---|---|
 | `search_terms` | A list of the phrases to search LinkedIn for, e.g. `["Software Engineer", "Python Developer"]` |
-| `search_location` | Goes into the "City, state, or zip code" box. `""` leaves it unfilled. Examples: `"United States"`, `"Chicago, Illinois, United States"`, `"90001, Los Angeles, California, United States"`, `"Bengaluru, Karnataka, India"` |
+| `search_location` | One location included in each LinkedIn search URL (with a location-control fallback); this is not a list of locations. `""` leaves it unfilled. Examples: `"United States"`, `"Chicago, Illinois, United States"`, `"90001, Los Angeles, California, United States"`, `"Bengaluru, Karnataka, India"` |
 | `switch_number` | How many applications to make on one search term before moving to the next. Any number greater than 0, no quotes |
 | `randomize_search_order` | `True` or `False`. Shuffles the order of `search_terms` |
 
 ## LinkedIn job filters
 
-These map one-to-one onto LinkedIn's own filter controls. Leave a filter empty to not
-select it — `""` for single-choice filters, `[]` for list filters. `True`/`False` filters
-cannot be left empty.
+Standard search filters are encoded in LinkedIn's search URL; custom filters use the
+LinkedIn filter panel. Leave a filter empty to not select it — `""` for single-choice
+filters, `[]` for list filters. `True`/`False` filters cannot be left empty.
 
 | Setting | Kind | Valid values |
 |---|---|---|
@@ -49,7 +49,7 @@ select takes anything — the entries do not have to match a fixed list.
 
 | Setting | What it does |
 |---|---|
-| `about_company_bad_words` | Skip a company if any of these words appear in its **About company** section. Example: `["Staffing", "Recruiting"]` |
+| `about_company_bad_words` | Skip a company if any of these words appear in its **About company** section. If LinkedIn does not expose that section, the company name is checked instead. Example: `["Staffing", "Recruiting"]` |
 | `about_company_good_words` | Exceptions to the list above — apply anyway if the About company section contains one of these. Example: `["Robert Half", "Dice"]` |
 | `bad_words` | Skip a job if any of these words or phrases appear in its **job description**. Case-insensitive, matched as whole words/phrases. Example: `["US Citizen", "No C2C", "PHP", "polygraph", "Security Clearance"]` |
 | `security_clearance` | `False` means "I do not hold a clearance", and jobs mentioning clearance or polygraph are skipped. Matched as whole words, so "clearance sale" and "secretary" do not trigger it |

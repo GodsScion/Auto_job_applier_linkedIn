@@ -35,8 +35,9 @@ no terminal commands.
     - **Linux:** `start.sh` (run `./start.sh` in a terminal)
 
     The first run sets things up automatically (it may take a minute). After that it's quick.
-4. Your browser opens the **control panel** automatically (the exact address, e.g.
-   `http://127.0.0.1:5000`, is shown in the launcher window). Fill in the tabs —
+4. Your browser opens the **control panel** automatically (Microsoft Edge on Windows,
+   so Chrome stays available to the bot). The exact address, e.g. `http://127.0.0.1:5000`,
+   is shown in the launcher window. Fill in the tabs —
    **Account, Profile, Search, Filters, Run settings** — and click **Save**.
 5. Go to the **Run** tab and click **Start**. A Chrome window opens and begins applying —
    keep it in the foreground. You can watch progress in the log and click **Stop** any time.

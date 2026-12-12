@@ -359,11 +359,15 @@ def test_next_and_review_lookups_are_scoped_to_the_dialog(bot, modal):
     assert [n for n in find(modal, "button") if "Next" in n.text()] == []
     assert [n for n in find(modal, "button") if "Review" in n.text()] == []
 
-    src = inspect.getsource(bot.apply_to_jobs)
+    src = inspect.getsource(bot.apply_to_jobs) + inspect.getsource(bot.click_easy_apply_step)
     for xpath in (bot.next_button_xpath, bot.review_button_xpath, bot.submit_button_xpath):
         assert xpath.startswith(".//")                        # relative, not document-wide
     for const in ("next_button_xpath", "review_button_xpath", "submit_button_xpath"):
-        for call in ("wait_xp_click(modal, %s" % const, "modal.find_element(By.XPATH, %s" % const):
+        for call in (
+            "wait_xp_click(modal, %s" % const,
+            "modal.find_element(By.XPATH, %s" % const,
+            "wait_for_displayed(modal, %s" % const,
+        ):
             if call in src:
                 break
         else:

@@ -35,7 +35,7 @@ Behaviour of the tool itself, rather than what it says in an application. Mostly
 | `click_gap` | `1` | Maximum seconds to wait between clicks. Non-negative whole numbers only |
 | `run_in_background` | `False` | Hide the Chrome window. May reduce performance. **Turning this on forces `pause_before_submit`, `pause_at_failed_question` and `run_non_stop` to `False`** — the safety pauses cannot work with no window to look at |
 | `disable_extensions` | `False` | Disable browser extensions. Better for performance |
-| `safe_mode` | `True` | Open Chrome in a clean **guest profile**. Turn this on if Chrome takes too long to open, or if you have several browser profiles |
+| `safe_mode` | `True` | Use a separate local Chrome profile. Chrome 136+ requires this for automation, so it is selected automatically and kept between runs. Sign in to LinkedIn once in that Chrome window |
 | `smooth_scroll` | `False` | Smooth rather than instantaneous scrolling. Can reduce performance |
 | `keep_screen_awake` | `True` | Keep the screen active and stop the machine sleeping. Temporarily deactivates while a dialog box is up (pause before submit, help needed on a question). The alternative is to set your OS sleep settings to Never |
 | `auto_manage_driver` | `True` | Download and match the right Chrome driver automatically. If `False`, install a matching ChromeDriver yourself — see [install step 5](install.md#manual-install) |

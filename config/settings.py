@@ -82,7 +82,8 @@ disable_extensions = False          # True or False, Note: True or False are cas
 # Useful for testing the bot, or for checking what it would answer before trusting it.
 stop_before_submit = False          # True or False, Note: True or False are case-sensitive
 
-# Run in safe mode. Set this true if chrome is taking too long to open or if you have multiple profiles in browser. This will open chrome in guest profile!
+# Use a separate local Chrome profile. Chrome 136+ requires this for automation;
+# the profile is kept between runs so you only need to sign in once.
 safe_mode = True                    # True or False, Note: True or False are case-sensitive
 
 # Do you want scrolling to be smooth or instantaneous? (Can reduce performance if True)

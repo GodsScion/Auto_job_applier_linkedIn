@@ -10,8 +10,10 @@ of the control panel.
 | `username` | Your LinkedIn username/email |
 | `password` | Your LinkedIn password |
 
-**Both are optional.** If you leave them at their defaults, the tool logs in using the
-browser's saved profile, or asks you to log in manually in the Chrome window it opens.
+**Both are optional.** Chrome 136 and newer requires automation to use a separate local
+Chrome profile, so the tool does not reuse your normal Chrome profile. The automation
+profile is kept between runs. If it is not already signed in, log in once in the Chrome
+window; **Continue with Google** works, and you do not need a LinkedIn password.
 
 Nothing here leaves your computer. `config/secrets.py` and `user_config.json` stay on disk.
 

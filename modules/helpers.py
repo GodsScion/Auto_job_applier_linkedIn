@@ -55,7 +55,7 @@ def make_directories(paths: list[str]) -> None:
 
 def get_default_temp_profile() -> str:
     '''
-    Absolute path of the throwaway Chrome profile folder, created if it doesn't exist.
+    Absolute path of the separate local Chrome profile, created once and reused.
     Returns a **bare path** - callers add the `--user-data-dir=` flag themselves.
     '''
     # Thanks to https://github.com/vinodbavage31 for suggestion!

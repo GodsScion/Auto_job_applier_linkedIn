@@ -33,8 +33,9 @@ def text_xpath(tag: str, text: str) -> str:
     whitespace. LinkedIn re-words and re-cases its labels, exact matches keep breaking.
     '''
     # ponytail: translate() lowercases ASCII only, English labels are all this project targets.
-    return (f'.//{tag}[contains(translate(normalize-space(.), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", '
-            f'"abcdefghijklmnopqrstuvwxyz"), "{text.strip().lower()}")]')
+    normalized_text = text.strip().lower().replace("-", " ")
+    return (f'.//{tag}[contains(translate(normalize-space(translate(., "-", " ")), '
+            f'"ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "{normalized_text}")]')
 
 def pick_first_displayed(elements: list[WebElement]) -> WebElement | None:
     '''
@@ -106,12 +107,13 @@ def multi_sel(driver: WebDriver, texts: list, time: float=5.0) -> None:
         except Exception as e:
             logger.warning("Click Failed! Didn't find '%s' (%s)", text, type(e).__name__)
 
-def multi_sel_noWait(driver: WebDriver, texts: list, actions: ActionChains = None) -> None:
+def multi_sel_noWait(driver: WebDriver, texts: list, actions: ActionChains = None) -> bool:
     '''
     - For each text in the `texts`, tries to find and click `span` element with that class.
     - If `actions` is provided, bot tries to search and Add the `text` to this filters list section.
     - Won't wait to search for each element, assumes that element is rendered.
     '''
+    succeeded = True
     for text in texts:
         try:
             button = pick_first_displayed(driver.find_elements(By.XPATH, text_xpath("span", text)))
@@ -120,10 +122,18 @@ def multi_sel_noWait(driver: WebDriver, texts: list, actions: ActionChains = Non
             button.click()
             buffer(click_gap)
         except Exception as e:
-            if actions: company_search_click(driver,actions,text)
-            else:   logger.warning("Click Failed! Didn't find '%s' (%s)", text, type(e).__name__)
+            if actions:
+                try:
+                    company_search_click(driver, actions, text)
+                except Exception as fallback_error:
+                    succeeded = False
+                    logger.warning("Click Failed! Didn't find '%s' (%s)", text, type(fallback_error).__name__)
+            else:
+                succeeded = False
+                logger.warning("Click Failed! Didn't find '%s' (%s)", text, type(e).__name__)
+    return succeeded
 
-def boolean_button_click(driver: WebDriver, actions: ActionChains, text: str) -> None:
+def boolean_button_click(driver: WebDriver, actions: ActionChains, text: str) -> bool:
     '''
     Tries to click on the boolean button with the given `text` text.
     '''
@@ -134,8 +144,26 @@ def boolean_button_click(driver: WebDriver, actions: ActionChains, text: str) ->
         scroll_to_view(driver, button)
         actions.move_to_element(button).click().perform()
         buffer(click_gap)
+        return True
     except Exception as e:
-        logger.warning("Click Failed! Didn't find '%s' (%s)", text, type(e).__name__)
+        # LinkedIn's search-results UI exposes some quick filters (notably Easy Apply)
+        # as text inside the JobsSearchFilters toolbar rather than a fieldset switch.
+        try:
+            label = wait_for_displayed(
+                driver,
+                f"//*[@id='JobsSearchFilters']//*[normalize-space(.)='{text}']",
+                2,
+            )
+            label.click()
+            buffer(click_gap)
+            return True
+        except Exception as fallback_error:
+            logger.warning(
+                "Click Failed! Didn't find '%s' (%s)",
+                text,
+                type(fallback_error).__name__ if fallback_error else type(e).__name__,
+            )
+            return False
 
 # Find functions
 def find_by_class(driver: WebDriver, class_name: str, time: float=5.0) -> WebElement | Exception:

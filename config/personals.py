@@ -25,6 +25,7 @@ last_name = "Golla"                # Your last name in quotes Eg: "Last", "Golla
 
 # Phone number (required), make sure it's valid.
 phone_number = "9876543210"        # Enter your 10 digit number in quotes Eg: "9876543210"
+phone_country_code = ""            # Country calling code, e.g. "+91" or "+1". Leave blank if unknown.
 
 # What is your current city?
 current_city = ""                  # Los Angeles, San Francisco, etc.
@@ -36,7 +37,7 @@ Note: If left empty as "", the bot will fill in location of jobs location.
 street = "123 Main Street"
 state = "STATE"
 zipcode = "12345"
-country = "Will Let You Know When Established"
+country = ""
 
 ## US Equal Opportunity questions
 # What is your ethnicity or race? If left empty as "", tool will not answer the question. However, note that some companies make it compulsory to be answered

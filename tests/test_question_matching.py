@@ -442,7 +442,7 @@ class FakeCheckbox(FakeElement):
         self.id, self.selected = id, selected
 
     def get_attribute(self, name):
-        return {"id": self.id}[name]
+        return {"id": self.id}.get(name)
 
     def is_selected(self):
         return self.selected
@@ -526,13 +526,54 @@ def test_follow_company_still_sets_the_box(bot, monkeypatch, follow_companies,
                                            already_ticked, expect_click):
     monkeypatch.setattr(bot, "follow_companies", follow_companies)
     monkeypatch.setattr(bot, "print_lg", lambda *a, **k: None)
-    box, clicked = FakeCheckbox("follow-company-checkbox", already_ticked), []
-    monkeypatch.setattr(bot, "try_xp",
-                        lambda driver, xpath, click=True: clicked.append(xpath) or True if click else box)
+    box = FakeCheckbox("follow-company-checkbox", already_ticked)
+    label = FakeElement()
+    label.click = lambda: setattr(box, "selected", not box.selected)
+
+    def find_control(driver, xpath, click=True):
+        if xpath == ".//input[@id='follow-company-checkbox' and @type='checkbox']":
+            return box
+        if xpath == ".//label[@for='follow-company-checkbox']":
+            return label
+        return False
+
+    monkeypatch.setattr(bot, "try_xp", find_control)
 
     bot.follow_company(FakeElement())
 
-    assert bool(clicked) == expect_click
+    assert box.selected is follow_companies
+    assert (box.selected != already_ticked) is expect_click
+
+
+@pytest.mark.parametrize("follow_companies, already_ticked", [
+    (True, False),
+    (False, True),
+])
+def test_follow_company_supports_aria_checkbox_markup(bot, monkeypatch,
+                                                       follow_companies, already_ticked):
+    monkeypatch.setattr(bot, "follow_companies", follow_companies)
+    box = FakeElement()
+    box.attributes = {
+        "role": "checkbox",
+        "aria-label": "Follow Acme Corp to stay up to date with their page",
+        "aria-checked": str(already_ticked).lower(),
+    }
+    box.get_attribute = lambda name: box.attributes.get(name)
+
+    def toggle():
+        box.attributes["aria-checked"] = str(not already_ticked).lower()
+    box.click = toggle
+
+    def find_control(driver, xpath, click=True):
+        if "role='checkbox'" in xpath:
+            return box
+        return False
+
+    monkeypatch.setattr(bot, "try_xp", find_control)
+
+    bot.follow_company(FakeElement())
+
+    assert box.attributes["aria-checked"] == str(follow_companies).lower()
 
 
 # --------------------------- the text branch ---------------------------------------
@@ -550,7 +591,7 @@ class FakeTextInput(FakeElement):
         self.value = ""
 
 
-def text_question(bot, monkeypatch, label_text, value=""):
+def text_question(bot, monkeypatch, label_text, value="", input_type="text"):
     '''Builds a modal holding one text question; returns (modal, FakeTextInput).'''
     monkeypatch.setattr(bot, "print_lg", lambda *a, **k: None)
     monkeypatch.setattr(bot, "use_AI", False)
@@ -558,7 +599,7 @@ def text_question(bot, monkeypatch, label_text, value=""):
     monkeypatch.setattr(bot, "human_type",
                         lambda target, text: setattr(target, "value", target.value + (text or "")))
     field = FakeTextInput(value)
-    question = FakeElement(children={".//input[@type='text']": field,
+    question = FakeElement(children={f".//input[@type='{input_type}']": field,
                                      ".//label[@for]": FakeElement(text=label_text)})
     return FakeElement(children={".//div[@data-test-form-element]": [question]}), field
 
@@ -584,10 +625,14 @@ def test_an_unclassified_text_question_is_not_answered_with_a_number(bot, monkey
 
 @pytest.mark.parametrize("question, setting, value", [
     ("What is your phone number?", "phone_number", "5551234567"),
+    ("Mobile phone number", "phone_number", "5551234567"),
     ("What is your notice period in months?", "notice_period_months", "2"),
     ("What is your expected salary?", "desired_salary", "250000"),
+    ("Please enter your annual salary expectations", "desired_salary", "250000"),
     ("LinkedIn profile URL", "linkedIn", "https://linkedin.com/in/example"),
     ("What is your zip code?", "zipcode", "12345"),
+    ("What is your postal code?", "zipcode", "12345"),
+    ("What city do you currently live in?", "current_city", "Bengaluru"),
     ("How many years of work experience do you have?", "years_of_experience", "6"),
     ("Please type your signature", "full_name", "Jane Q Applicant"),
 ])
@@ -602,6 +647,82 @@ def test_the_text_classifications_that_were_right_still_answer(bot, monkeypatch,
 
     assert field.value == value
     assert not bot.unanswered_questions
+
+
+def test_tel_input_is_filled_with_configured_phone_number(bot, monkeypatch):
+    monkeypatch.setattr(bot, "phone_number", "5551234567")
+    modal, field = text_question(
+        bot, monkeypatch, "Mobile phone number", input_type="tel"
+    )
+
+    bot.answer_questions(modal, set(), "Remote")
+
+    assert field.value == "5551234567"
+    assert not bot.unanswered_questions
+
+
+def test_phone_country_code_dropdown_matches_configured_calling_code(bot, monkeypatch):
+    monkeypatch.setattr(bot, "phone_country_code", "+91")
+    modal, select = dropdown(
+        bot, monkeypatch, "Country/Region code",
+        ["Select an option", "India (+91)", "United States (+1)"],
+    )
+
+    bot.answer_questions(modal, set(), "Remote")
+
+    assert select.selected == "India (+91)"
+    assert not bot.unanswered_questions
+
+
+def test_additional_months_experience_dropdown_uses_profile_setting(bot, monkeypatch):
+    monkeypatch.setattr(bot, "additional_months_of_experience", 6)
+    modal, select = dropdown(
+        bot, monkeypatch, "Please select your total additional months of experience",
+        ["Select an option", "0 months", "6 months", "11 months"],
+    )
+
+    bot.answer_questions(modal, set(), "Remote")
+
+    assert select.selected == "6 months"
+    assert not bot.unanswered_questions
+
+
+def test_zero_additional_months_is_a_valid_text_answer(bot, monkeypatch):
+    monkeypatch.setattr(bot, "additional_months_of_experience", 0)
+    modal, field = text_question(
+        bot, monkeypatch, "Please enter your total additional months of experience"
+    )
+
+    bot.answer_questions(modal, set(), "Remote")
+
+    assert field.value == "0"
+    assert not bot.unanswered_questions
+
+
+def test_unconfigured_additional_months_is_left_for_manual_input(bot, monkeypatch):
+    monkeypatch.setattr(bot, "additional_months_of_experience", "")
+    modal, field = text_question(
+        bot, monkeypatch, "Please enter your total additional months of experience"
+    )
+
+    bot.answer_questions(modal, set(), "Remote")
+
+    assert field.value == ""
+    assert bot.unanswered_questions
+
+
+def test_profile_setup_exposes_location_and_answer_settings_in_default_view():
+    import config_schema
+
+    profile_fields = next(
+        section["fields"] for section in config_schema.SCHEMA
+        if section["section"] == "Profile"
+    )
+    fields_by_key = {field["key"]: field for field in profile_fields}
+
+    for key in ("phone_country_code", "zipcode", "country", "additional_months_of_experience"):
+        assert key in fields_by_key
+        assert not fields_by_key[key].get("advanced", False)
 
 
 def test_an_unrecognised_dropdown_question_is_left_unanswered(bot, monkeypatch):

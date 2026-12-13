@@ -258,38 +258,39 @@ def set_search_location() -> bool:
     '''
     Function to set search location
     '''
-    if not search_location.strip():
-        return True
-
-    print_lg(f'Setting search location as: "{search_location.strip()}"')
-    current_location = parse_qs(urlparse(getattr(driver, "current_url", "")).query).get("location", [""])[0]
-    if current_location.strip().casefold() == search_location.strip().casefold():
-        return True
-
-    search_location_xpath = (
-        ".//input[not(@disabled) and not(@aria-hidden='true') and ("
-        "contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'city') or "
-        "contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'location') or "
-        "contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'zip') or "
-        "contains(translate(@placeholder, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'city') or "
-        "contains(translate(@placeholder, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'location') or "
-        "contains(translate(@placeholder, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'zip'))]"
-    )
     try:
-        try:
-            search_location_ele = wait_for_displayed(driver, search_location_xpath, 5)
-        except TimeoutException:
-            location_button_xpath = (
-                "//*[self::button or @role='button']["
-                "contains(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'location') "
-                "or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'location') "
-                "or contains(translate(@title, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'location')]"
+        if search_location.strip():
+            print_lg(f'Setting search location as: "{search_location.strip()}"')
+            search_location_xpath = (
+                ".//*[not(@disabled) and not(@aria-hidden='true') and "
+                "(self::input or (@contenteditable='true' and @role='textbox')) and ("
+                "contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'city') or "
+                "contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'location') or "
+                "contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'zip') or "
+                "contains(translate(@placeholder, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'city') or "
+                "contains(translate(@placeholder, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'location') or "
+                "contains(translate(@placeholder, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'zip'))]"
             )
-            location_button = wait_for_displayed(driver, location_button_xpath, 3)
-            location_button.click()
-            search_location_ele = wait_for_displayed(driver, search_location_xpath, 5)
+            try:
+                search_location_ele = wait_for_displayed(driver, search_location_xpath, 5)
+            except TimeoutException:
+                location_button_xpath = (
+                    "//*[self::button or @role='button']["
+                    "contains(translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'location') "
+                    "or contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'location') "
+                    "or contains(translate(@title, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'location')]"
+                )
+                location_button = wait_for_displayed(driver, location_button_xpath, 3)
+                location_button.click()
+                search_location_ele = wait_for_displayed(driver, search_location_xpath, 5)
 
-        text_input(actions, search_location_ele, search_location, "Search Location")
+            sleep(1)
+            search_location_ele.clear()
+            human_type(search_location_ele, search_location.strip())
+            sleep(2)
+            click_first_search_location_suggestion(search_location)
+
+        ensure_search_distance_in_url()
         return True
     except Exception as e:
         logger.error(
@@ -300,11 +301,75 @@ def set_search_location() -> bool:
         return False
 
 
+def click_first_search_location_suggestion(location: str) -> None:
+    '''Click the first visible LinkedIn autocomplete suggestion for a typed location.'''
+    try:
+        suggestion = wait_for_displayed(
+            driver,
+            "//*[@role='listbox']//*[@role='option'] | //*[@role='option']",
+            5,
+        )
+    except (NoSuchElementException, TimeoutException):
+        prefix = location.split(",", 1)[0].strip()
+        if "'" in prefix and '"' in prefix:
+            literal = "concat(" + ', "\'", '.join(
+                f"'{part}'" for part in prefix.split("'")
+            ) + ")"
+        elif "'" in prefix:
+            literal = f'"{prefix}"'
+        else:
+            literal = f"'{prefix}'"
+        normalized_prefix = (
+            "starts-with(translate(normalize-space(.), "
+            "'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), "
+            f"{literal.lower()})"
+        )
+        suggestion_xpath = (
+            "//*[self::button or self::div or self::li or self::p or self::span "
+            "or @role='button' or @role='option']"
+            f"[{normalized_prefix}]"
+            "[not(ancestor::*[@contenteditable='true'])]"
+            f"[not(.//*[{normalized_prefix}])]"
+        )
+        suggestion = wait_for_displayed(driver, suggestion_xpath, 5)
+
+    scroll_to_view(driver, suggestion)
+    suggestion.click()
+    buffer(click_gap)
+
+
+def search_radius_miles() -> str:
+    '''Convert LinkedIn's configured kilometer radius to its miles-based URL value.'''
+    from decimal import Decimal
+
+    miles = Decimal(search_radius_km) * Decimal("0.62137096")
+    value = format(miles, "f")
+    return value.rstrip("0").rstrip(".") if "." in value else value
+
+
+def ensure_search_distance_in_url() -> None:
+    '''Keep the configured radius in LinkedIn's URL after its location picker updates it.'''
+    current_url = getattr(driver, "current_url", "")
+    if not current_url:
+        return
+
+    parsed_url = urlparse(current_url)
+    params = parse_qs(parsed_url.query, keep_blank_values=True)
+    distance = search_radius_miles()
+    if params.get("distance") == [distance]:
+        return
+
+    params["distance"] = [distance]
+    updated_url = parsed_url._replace(query=urlencode(params, doseq=True)).geturl()
+    driver.get(updated_url)
+
+
 def build_jobs_search_url(search_term: str) -> str:
     '''Build a safely encoded LinkedIn search URL with its standard search filters.'''
     params = {"keywords": search_term}
     if search_location.strip():
         params["location"] = search_location.strip()
+    params["distance"] = search_radius_miles()
 
     sort_values = {"Most recent": "DD", "Most relevant": "R"}
     if sort_by:
@@ -923,7 +988,18 @@ def check_blacklist(
 # Function to extract years of experience required from About Job
 def extract_years_of_experience(text: str) -> int:
     matches = list(re_experience.finditer(text))
-    if not matches:
+    word_year_matches = list(re.finditer(
+        r'\b(?:more than|over|at least|minimum of|a minimum of)\s+(?:a|one)\s+year\b',
+        text,
+        re.IGNORECASE,
+    ))
+    relevant_word_years = []
+    for match in word_year_matches:
+        context = text[max(0, match.start() - 40):match.end() + 100]
+        if re.search(r'\bexperience\b', context, re.IGNORECASE):
+            relevant_word_years.append(1)
+
+    if not matches and not relevant_word_years:
         print_lg(f'\n{text}\n\nCouldn\'t find experience requirement in About the Job!')
         return 0
 
@@ -943,8 +1019,9 @@ def extract_years_of_experience(text: str) -> int:
             if re.search(r'\bexperience\b', context, re.IGNORECASE):
                 experience_matches.append(match)
 
-    relevant_matches = experience_matches or matches
+    relevant_matches = experience_matches if experience_matches or relevant_word_years else matches
     years = [int(match.group(1)) for match in relevant_matches if int(match.group(1)) <= 12]
+    years.extend(relevant_word_years)
     return max(years, default=0)
 
 
@@ -1612,6 +1689,11 @@ def answer_questions(
 # The apply button, Easy Apply or external. `id` is stable and semantic; the class is the
 # fallback for older renders. Never the design-system size token (artdeco-button--<n>).
 apply_button_xpath = ".//button[@id='jobs-apply-button-id' or contains(@class,'jobs-apply-button')]"
+external_apply_link_xpath = (
+    ".//a[contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), "
+    "'apply on company website') or (contains(@href, '/safety/go/') and @target='_blank')]"
+)
+external_apply_xpath = f"{external_apply_link_xpath} | {apply_button_xpath}"
 
 def external_apply(pagination_element: WebElement, job_id: str, job_link: str, resume: str, date_listed, application_link: str, screenshot_name: str) -> tuple[bool, str, int]:
     '''
@@ -1629,13 +1711,18 @@ def external_apply(pagination_element: WebElement, job_id: str, job_link: str, r
             skip_count += 1
             return True, application_link, tabs_count
     try:
-        # The design-system button SIZE class this used to also require (artdeco-button--<n>)
-        # has nothing to do with applying and churns with every restyle, so it's gone.
-        wait.until(EC.element_to_be_clickable((By.XPATH, apply_button_xpath))).click()
-        wait_span_click(driver, "Continue", 1, True, False)
-        windows = driver.window_handles
-        tabs_count = len(windows)
-        driver.switch_to.window(windows[-1])
+        existing_windows = set(driver.window_handles)
+        wait.until(EC.element_to_be_clickable((By.XPATH, external_apply_xpath))).click()
+        external_window = WebDriverWait(driver, 10).until(
+            lambda current_driver: next(
+                (handle for handle in current_driver.window_handles if handle not in existing_windows),
+                False,
+            )
+        )
+        tabs_count = len(driver.window_handles)
+        driver.switch_to.window(external_window)
+        if "/safety/go/" in driver.current_url:
+            wait_span_click(driver, "Continue", 2, True, False)
         application_link = driver.current_url
         print_lg('Got the external application link "{}"'.format(application_link))
         if close_tabs and driver.current_window_handle != linkedIn_tab: driver.close()
@@ -1643,8 +1730,8 @@ def external_apply(pagination_element: WebElement, job_id: str, job_link: str, r
         return False, application_link, tabs_count
     except Exception as e:
         # print_lg(e)
-        logger.warning("Failed to apply!")
-        failed_job(job_id, job_link, resume, date_listed, "Probably didn't find Apply button or unable to switch tabs.", e, application_link, screenshot_name)
+        logger.warning("Failed to open external application link!")
+        failed_job(job_id, job_link, resume, date_listed, "Could not click the external Apply link or open its tab.", e, application_link, screenshot_name)
         global failed_count
         failed_count += 1
         return True, application_link, tabs_count

@@ -193,6 +193,8 @@ SCHEMA = [
                "Job titles to search for, separated by commas, e.g. Software Engineer, Python Developer, Full Stack Developer."),
             _f("Search", "search", "search_location", "Search location", "text",
                "One LinkedIn location to search. Examples: United States, India, 'Chicago, Illinois, United States'. Do not enter a list of locations. Leave blank to keep LinkedIn's default location."),
+            _f("Search", "search", "search_radius_km", "Search radius (km)", "number",
+               "Distance from the selected search location, in kilometers. LinkedIn's supported range is 0-160 km. Defaults to 40 km."),
             _f("Search", "search", "date_posted", "Date posted", "select",
                "Only include jobs posted within this window. Leave blank to not filter by date.",
                options=["", "Any time", "Past month", "Past week", "Past 24 hours"]),

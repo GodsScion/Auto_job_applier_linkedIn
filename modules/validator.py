@@ -118,6 +118,9 @@ def validate_search() -> None | ValueError | TypeError:
 
     check_list(search_terms, "search_terms", min_length=1)
     check_string(search_location, "search_location")
+    check_int(search_radius_km, "search_radius_km", 0)
+    if search_radius_km > 160:
+        raise ValueError('The variable "search_radius_km" in "config/search.py" must be no greater than 160.')
     check_int(switch_number, "switch_number", 1)
     check_boolean(randomize_search_order, "randomize_search_order")
 

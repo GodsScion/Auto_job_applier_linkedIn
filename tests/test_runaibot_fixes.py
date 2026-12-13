@@ -57,6 +57,9 @@ class FakeElement:
     def is_displayed(self):
         return True
 
+    def is_enabled(self):
+        return True
+
     def click(self):
         self.clicked = True
 
@@ -329,27 +332,101 @@ def test_job_results_timeout_is_not_reported_as_a_closed_browser(bot, monkeypatc
 
 def test_search_location_accepts_accessible_label_or_placeholder(bot, monkeypatch):
     location_input = FakeElement()
+    suggestion = FakeElement(text="Bengaluru, Karnataka, India")
     searched = {}
     typed = []
 
     def find_location(_driver, xpath, timeout):
-        searched["xpath"] = xpath
+        if "listbox" in xpath:
+            searched["suggestion_xpath"] = xpath
+            return suggestion
+        searched["input_xpath"] = xpath
         searched["timeout"] = timeout
         return location_input
 
     monkeypatch.setattr(bot, "search_location", "Bengaluru, Karnataka, India")
     monkeypatch.setattr(bot, "driver", object())
-    monkeypatch.setattr(bot, "actions", object())
     monkeypatch.setattr(bot, "wait_for_displayed", find_location)
-    monkeypatch.setattr(bot, "text_input", lambda actions, element, value, name: typed.append((element, value, name)))
+    monkeypatch.setattr(bot, "human_type", lambda element, value: typed.append((element, value)))
+    monkeypatch.setattr(bot, "sleep", lambda *args: None)
+    monkeypatch.setattr(bot, "scroll_to_view", lambda *args, **kwargs: None)
+    monkeypatch.setattr(bot, "buffer", lambda *args: None)
     monkeypatch.setattr(bot, "print_lg", lambda *args, **kwargs: None)
 
-    bot.set_search_location()
+    assert bot.set_search_location() is True
 
-    assert "@aria-label" in searched["xpath"]
-    assert "@placeholder" in searched["xpath"]
+    assert "@aria-label" in searched["input_xpath"]
+    assert "@placeholder" in searched["input_xpath"]
+    assert "@contenteditable='true'" in searched["input_xpath"]
     assert searched["timeout"] == 5
-    assert typed == [(location_input, "Bengaluru, Karnataka, India", "Search Location")]
+    assert typed == [(location_input, "Bengaluru, Karnataka, India")]
+    assert suggestion.clicked
+    assert "@role='option'" in searched["suggestion_xpath"]
+
+
+def test_search_location_opens_dropdown_for_contenteditable_editor(bot, monkeypatch):
+    class SearchDriver:
+        current_url = (
+            "https://www.linkedin.com/jobs/search/?keywords=Engineer"
+            "&distance=24.8548384"
+        )
+
+        def get(self, url):
+            self.current_url = url
+
+    location_button = FakeElement()
+    location_input = FakeElement()
+    suggestion = FakeElement(text="Bengaluru, Karnataka, India")
+    typed = []
+    lookups = []
+
+    def find_location(_driver, xpath, _timeout):
+        lookups.append(xpath)
+        if len(lookups) == 1:
+            raise TimeoutException("location editor is hidden until its dropdown is opened")
+        if "@role='button'" in xpath:
+            return location_button
+        if "@role='option'" in xpath:
+            return suggestion
+        return location_input
+
+    monkeypatch.setattr(bot, "search_location", "Bengaluru")
+    monkeypatch.setattr(bot, "driver", SearchDriver())
+    monkeypatch.setattr(bot, "wait_for_displayed", find_location)
+    monkeypatch.setattr(bot, "human_type", lambda element, value: typed.append((element, value)))
+    monkeypatch.setattr(bot, "sleep", lambda *args: None)
+    monkeypatch.setattr(bot, "scroll_to_view", lambda *args, **kwargs: None)
+    monkeypatch.setattr(bot, "buffer", lambda *args: None)
+
+    assert bot.set_search_location() is True
+    assert location_button.clicked
+    assert "@contenteditable='true'" in lookups[0]
+    assert "@role='button'" in lookups[1]
+    assert typed == [(location_input, "Bengaluru")]
+    assert suggestion.clicked
+
+
+def test_search_location_clicks_first_text_suggestion_when_roles_are_missing(bot, monkeypatch):
+    suggestion = FakeElement(text="Bengaluru, Karnataka, India")
+    searched = []
+
+    def find_suggestion(_driver, xpath, _timeout):
+        searched.append(xpath)
+        if len(searched) == 1:
+            raise TimeoutException("LinkedIn suggestion has no listbox role")
+        return suggestion
+
+    monkeypatch.setattr(bot, "driver", object())
+    monkeypatch.setattr(bot, "wait_for_displayed", find_suggestion)
+    monkeypatch.setattr(bot, "scroll_to_view", lambda *args, **kwargs: None)
+    monkeypatch.setattr(bot, "buffer", lambda *args: None)
+
+    bot.click_first_search_location_suggestion("Bengaluru, Karnataka, India")
+
+    assert "@role='option'" in searched[0]
+    assert "bengaluru" in searched[1]
+    assert "@contenteditable='true'" in searched[1]
+    assert suggestion.clicked
 
 
 def test_jobs_search_url_encodes_configured_location(bot, monkeypatch):
@@ -357,6 +434,7 @@ def test_jobs_search_url_encodes_configured_location(bot, monkeypatch):
     monkeypatch.setattr(bot, "sort_by", "Most recent")
     monkeypatch.setattr(bot, "date_posted", "Past 24 hours")
     monkeypatch.setattr(bot, "easy_apply_only", True)
+    monkeypatch.setattr(bot, "search_radius_km", 100)
     monkeypatch.setattr(bot, "experience_level", ["Entry-level", "Manager"])
     monkeypatch.setattr(bot, "job_type", ["Part-time"])
     monkeypatch.setattr(bot, "on_site", ["Remote"])
@@ -367,6 +445,7 @@ def test_jobs_search_url_encodes_configured_location(bot, monkeypatch):
     assert params == {
         "keywords": ["Software Engineer"],
         "location": ["Kochi, Kerala, India"],
+        "distance": ["62.137096"],
         "sortBy": ["DD"],
         "f_TPR": ["r86400"],
         "f_AL": ["true"],
@@ -376,6 +455,39 @@ def test_jobs_search_url_encodes_configured_location(bot, monkeypatch):
             "f_SA_id_225001:272001"
         ],
     }
+
+
+def test_jobs_search_url_defaults_to_forty_kilometer_radius(bot, monkeypatch):
+    monkeypatch.setattr(bot, "search_location", "Bengaluru")
+    monkeypatch.setattr(bot, "search_radius_km", 40)
+
+    params = parse_qs(urlparse(bot.build_jobs_search_url("Software Engineer")).query)
+
+    assert params["distance"] == ["24.8548384"]
+
+
+def test_search_radius_is_available_in_search_tab():
+    import config_schema
+
+    search_fields = next(
+        section["fields"] for section in config_schema.SCHEMA
+        if section["section"] == "Search"
+    )
+    radius = next(field for field in search_fields if field["key"] == "search_radius_km")
+
+    assert radius["type"] == "number"
+    assert radius["label"] == "Search radius (km)"
+    assert not radius.get("advanced", False)
+
+
+@pytest.mark.parametrize("radius", [-1, 161])
+def test_search_radius_validation_rejects_values_outside_linkedin_range(monkeypatch, radius):
+    from modules import validator
+
+    monkeypatch.setattr(validator, "search_radius_km", radius)
+
+    with pytest.raises(ValueError):
+        validator.validate_search()
 
 
 def test_jobs_search_url_applies_new_experience_and_employment_filters(bot, monkeypatch):
@@ -417,19 +529,58 @@ def test_url_filters_do_not_require_the_legacy_filter_dialog(bot, monkeypatch):
     assert bot.apply_filters() is True
 
 
-def test_search_location_is_confirmed_from_search_url(bot, monkeypatch):
+def test_search_location_url_text_does_not_skip_applying_location_filter(bot, monkeypatch):
     class SearchDriver:
-        current_url = "https://www.linkedin.com/jobs/search/?keywords=Engineer&location=Kochi"
+        current_url = (
+            "https://www.linkedin.com/jobs/search/?keywords=Engineer&location=Kochi"
+            "&distance=24.8548384"
+        )
+
+        def get(self, url):
+            self.current_url = url
+
+    location_input = FakeElement()
+    suggestion = FakeElement(text="Kochi, Kerala, India")
+    typed = []
+
+    def find_location(_driver, xpath, _timeout):
+        if "listbox" in xpath:
+            return suggestion
+        return location_input
 
     monkeypatch.setattr(bot, "search_location", "Kochi")
     monkeypatch.setattr(bot, "driver", SearchDriver())
-    monkeypatch.setattr(
-        bot,
-        "wait_for_displayed",
-        lambda *args, **kwargs: pytest.fail("Should not inspect the location UI when URL is correct"),
-    )
+    monkeypatch.setattr(bot, "wait_for_displayed", find_location)
+    monkeypatch.setattr(bot, "human_type", lambda element, value: typed.append((element, value)))
+    monkeypatch.setattr(bot, "sleep", lambda *args: None)
+    monkeypatch.setattr(bot, "scroll_to_view", lambda *args, **kwargs: None)
+    monkeypatch.setattr(bot, "buffer", lambda *args: None)
 
     assert bot.set_search_location() is True
+    assert typed == [(location_input, "Kochi")]
+    assert suggestion.clicked
+
+
+def test_search_radius_updates_url_without_discarding_resolved_geo_id(bot, monkeypatch):
+    class SearchDriver:
+        current_url = (
+            "https://www.linkedin.com/jobs/search/?keywords=Engineer&geoId=105556991"
+            "&distance=24.8548384"
+        )
+
+        def get(self, url):
+            self.current_url = url
+
+    driver = SearchDriver()
+    monkeypatch.setattr(bot, "search_location", "")
+    monkeypatch.setattr(bot, "search_radius_km", 100)
+    monkeypatch.setattr(bot, "driver", driver)
+
+    assert bot.set_search_location() is True
+
+    params = parse_qs(urlparse(driver.current_url).query)
+    assert params["geoId"] == ["105556991"]
+    assert params["distance"] == ["62.137096"]
 
 
 def test_missing_search_location_does_not_fall_back_to_default(bot, monkeypatch):
@@ -920,6 +1071,81 @@ def test_non_easy_apply_job_is_counted_as_skipped(bot, monkeypatch):
     assert bot.skip_count == 1
 
 
+def test_external_apply_clicks_linkedin_company_website_anchor(bot, monkeypatch):
+    class FakeDriver:
+        def __init__(self):
+            self.window_handles = ["linkedin"]
+            self.current_window_handle = "linkedin"
+            self.urls = {
+                "linkedin": "https://www.linkedin.com/jobs/view/123",
+                "external": "https://www.linkedin.com/safety/go/?url=company",
+            }
+            self.switch_to = types.SimpleNamespace(window=self.switch_window)
+
+        @property
+        def current_url(self):
+            return self.urls[self.current_window_handle]
+
+        def switch_window(self, handle):
+            self.current_window_handle = handle
+
+        def find_element(self, by, locator):
+            if locator == bot.external_apply_xpath:
+                return external_link
+            raise NoSuchElementException(locator)
+
+    driver = FakeDriver()
+    external_link = FakeElement(attributes={
+        "aria-label": "Apply on company website",
+        "href": "https://www.linkedin.com/safety/go/?url=company",
+        "target": "_blank",
+    })
+
+    def open_external_tab():
+        external_link.clicked = True
+        driver.window_handles.append("external")
+
+    external_link.click = open_external_tab
+    monkeypatch.setattr(bot, "driver", driver)
+    monkeypatch.setattr(bot, "easy_apply_only", False)
+    monkeypatch.setattr(bot, "close_tabs", False)
+    monkeypatch.setattr(bot, "linkedIn_tab", "linkedin")
+    monkeypatch.setattr(bot, "wait", types.SimpleNamespace(until=lambda condition: condition(driver)))
+
+    class ImmediateWait:
+        def __init__(self, current_driver, timeout):
+            self.driver = current_driver
+
+        def until(self, condition):
+            result = condition(self.driver)
+            if not result:
+                raise TimeoutException("condition not met")
+            return result
+
+    monkeypatch.setattr(bot, "WebDriverWait", ImmediateWait)
+    continue_clicks = []
+
+    def continue_external(current_driver, *args, **kwargs):
+        continue_clicks.append(current_driver.current_window_handle)
+        current_driver.urls["external"] = "https://www.capgemini.com/jobs/576461"
+        return True
+
+    monkeypatch.setattr(bot, "wait_span_click", continue_external)
+    monkeypatch.setattr(bot, "print_lg", lambda *args, **kwargs: None)
+    monkeypatch.setattr(bot, "failed_job", lambda *args, **kwargs: pytest.fail("External apply failed"))
+
+    skip, application_link, tabs = bot.external_apply(
+        object(), "123", "linkedin-job", "resume", None, "Easy Applied", "shot"
+    )
+
+    assert external_link.clicked
+    assert continue_clicks == ["external"]
+    assert skip is False
+    assert application_link == "https://www.capgemini.com/jobs/576461"
+    assert tabs == 2
+    assert driver.current_window_handle == "linkedin"
+
+
 # --------------------------- C: resilient Easy Apply detection ---------------------
 def test_easy_apply_detection_is_an_ordered_fallback_list(bot):
     xpaths = [xpath for _, xpath in bot.easy_apply_locators]
@@ -1053,6 +1279,26 @@ def test_experience_uses_job_requirement_instead_of_company_expertise(bot, monke
         "We are looking for an Associate Software Developer with 1–2 years of "
         "experience in software development.\n"
         "Experience: 1–2 Years."
+    )
+    monkeypatch.setattr(bot, "read_job_description_text", lambda: description)
+    monkeypatch.setattr(bot, "current_experience", 1)
+    monkeypatch.setattr(bot, "security_clearance", True)
+    monkeypatch.setattr(bot, "require_visa", "No")
+    monkeypatch.setattr(bot, "did_masters", False)
+    monkeypatch.setattr(bot, "find_bad_word", lambda *args, **kwargs: None)
+    monkeypatch.setattr(bot, "print_lg", lambda *args, **kwargs: None)
+
+    _description, experience, skip, reason, _message = bot.get_job_description()
+
+    assert experience == 1
+    assert skip is False
+    assert reason is None
+
+
+def test_more_than_a_year_of_experience_is_detected_without_company_years(bot, monkeypatch):
+    description = (
+        "With 10 years of company expertise.\n"
+        "Has more than a year of relevant work experience."
     )
     monkeypatch.setattr(bot, "read_job_description_text", lambda: description)
     monkeypatch.setattr(bot, "current_experience", 1)

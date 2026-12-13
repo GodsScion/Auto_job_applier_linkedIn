@@ -466,6 +466,14 @@ def test_jobs_search_url_defaults_to_forty_kilometer_radius(bot, monkeypatch):
     assert params["distance"] == ["24.8548384"]
 
 
+def test_jobs_search_url_converts_eighty_kilometers_to_linkedin_miles(bot, monkeypatch):
+    monkeypatch.setattr(bot, "search_radius_km", 80)
+
+    params = parse_qs(urlparse(bot.build_jobs_search_url("Software Engineer")).query)
+
+    assert params["distance"] == ["49.7096768"]
+
+
 def test_search_radius_is_available_in_search_tab():
     import config_schema
 
@@ -480,6 +488,65 @@ def test_search_radius_is_available_in_search_tab():
     assert not radius.get("advanced", False)
 
 
+def test_apply_filters_sets_radius_after_submitting_other_filters(bot, monkeypatch):
+    class SearchDriver:
+        current_url = (
+            "https://www.linkedin.com/jobs/search/?keywords=Engineer&geoId=102713980"
+            "&distance=24.8548384"
+        )
+
+    driver = SearchDriver()
+    all_filters_button = FakeElement()
+
+    class ShowResultsButton(FakeElement):
+        def click(self):
+            super().click()
+            driver.current_url = (
+                "https://www.linkedin.com/jobs/search/?keywords=Engineer&geoId=102713980"
+                "&distance=24.8548384&f_AL=true"
+            )
+
+    show_results_button = ShowResultsButton()
+    radius_applied_after_filters = []
+
+    def set_radius():
+        assert show_results_button.clicked
+        radius_applied_after_filters.append(True)
+        driver.current_url = (
+            "https://www.linkedin.com/jobs/search/?keywords=Engineer&geoId=102713980"
+            "&distance=49.70968&f_AL=true"
+        )
+
+    monkeypatch.setattr(bot, "driver", driver)
+    monkeypatch.setattr(bot, "set_search_location", lambda: True)
+    monkeypatch.setattr(bot, "set_search_radius", set_radius)
+    monkeypatch.setattr(bot, "companies", ["Acme"])
+    monkeypatch.setattr(bot, "location", [])
+    monkeypatch.setattr(bot, "industry", [])
+    monkeypatch.setattr(bot, "job_function", [])
+    monkeypatch.setattr(bot, "job_titles", [])
+    monkeypatch.setattr(bot, "benefits", [])
+    monkeypatch.setattr(bot, "commitments", [])
+    monkeypatch.setattr(bot, "salary", "")
+    monkeypatch.setattr(bot, "under_10_applicants", False)
+    monkeypatch.setattr(bot, "in_your_network", False)
+    monkeypatch.setattr(bot, "fair_chance_employer", False)
+    monkeypatch.setattr(bot, "pause_after_filters", False)
+    monkeypatch.setattr(bot, "wait", types.SimpleNamespace(until=lambda *_: all_filters_button))
+    monkeypatch.setattr(bot, "multi_sel_noWait", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(bot, "wait_for_displayed", lambda *_args, **_kwargs: show_results_button)
+    monkeypatch.setattr(bot, "buffer", lambda *_args, **_kwargs: None)
+
+    assert bot.apply_filters() is True
+    assert show_results_button.clicked
+    assert radius_applied_after_filters == [True]
+
+    params = parse_qs(urlparse(driver.current_url).query)
+    assert params["geoId"] == ["102713980"]
+    assert params["distance"] == ["49.70968"]
+    assert params["f_AL"] == ["true"]
+
+
 @pytest.mark.parametrize("radius", [-1, 161])
 def test_search_radius_validation_rejects_values_outside_linkedin_range(monkeypatch, radius):
     from modules import validator
@@ -487,6 +554,15 @@ def test_search_radius_validation_rejects_values_outside_linkedin_range(monkeypa
     monkeypatch.setattr(validator, "search_radius_km", radius)
 
     with pytest.raises(ValueError):
+        validator.validate_search()
+
+
+def test_search_radius_validation_rejects_unselectable_slider_increment(monkeypatch):
+    from modules import validator
+
+    monkeypatch.setattr(validator, "search_radius_km", 82)
+
+    with pytest.raises(ValueError, match="multiple of 5"):
         validator.validate_search()
 
 
@@ -520,6 +596,7 @@ def test_url_filters_do_not_require_the_legacy_filter_dialog(bot, monkeypatch):
     monkeypatch.setattr(bot, "fair_chance_employer", False)
     monkeypatch.setattr(bot, "pause_after_filters", False)
     monkeypatch.setattr(bot, "set_search_location", lambda: True)
+    monkeypatch.setattr(bot, "set_search_radius", lambda: None)
     monkeypatch.setattr(
         bot,
         "wait",
@@ -561,26 +638,69 @@ def test_search_location_url_text_does_not_skip_applying_location_filter(bot, mo
     assert suggestion.clicked
 
 
-def test_search_radius_updates_url_without_discarding_resolved_geo_id(bot, monkeypatch):
-    class SearchDriver:
-        current_url = (
-            "https://www.linkedin.com/jobs/search/?keywords=Engineer&geoId=105556991"
-            "&distance=24.8548384"
-        )
+def test_search_radius_sets_linkedin_slider_and_submits_results(bot, monkeypatch):
+    from selenium.webdriver.common.keys import Keys
 
-        def get(self, url):
-            self.current_url = url
+    class SearchDriver:
+        def __init__(self):
+            self.current_url = (
+                "https://www.linkedin.com/jobs/search/?keywords=Engineer&geoId=105556991"
+                "&distance=24.8548384"
+            )
+
+    class RangeSlider(FakeElement):
+        def __init__(self):
+            super().__init__(value="40", attributes={"min": "0", "max": "160", "step": "5"})
+
+        def send_keys(self, *values):
+            for value in values:
+                if value == Keys.HOME:
+                    self.value = "0"
+                else:
+                    self.value = str(int(self.value) + value.count(Keys.ARROW_RIGHT) * 5)
 
     driver = SearchDriver()
-    monkeypatch.setattr(bot, "search_location", "")
-    monkeypatch.setattr(bot, "search_radius_km", 100)
+    location_button = FakeElement()
+    within_button = FakeElement()
+    slider = RangeSlider()
+    show_results_button = FakeElement()
+    within_lookups = []
+
+    def click_show_results():
+        show_results_button.clicked = True
+        driver.current_url = (
+            "https://www.linkedin.com/jobs/search/?keywords=Engineer&geoId=105556991"
+            "&distance=49.70968"
+        )
+
+    show_results_button.click = click_show_results
+    monkeypatch.setattr(bot, "search_radius_km", 80)
     monkeypatch.setattr(bot, "driver", driver)
 
-    assert bot.set_search_location() is True
+    def find_radius_control(_driver, xpath, _timeout):
+        if "Within " in xpath:
+            within_lookups.append(xpath)
+            if len(within_lookups) == 1:
+                raise TimeoutException("Radius control is inside the Location menu")
+            return within_button
+        if "Location " in xpath:
+            return location_button
+        if "input[@type='range']" in xpath:
+            return slider
+        return show_results_button
 
+    monkeypatch.setattr(bot, "wait_for_displayed", find_radius_control)
+    monkeypatch.setattr(bot, "scroll_to_view", lambda *_args, **_kwargs: None)
+
+    bot.set_search_radius()
+
+    assert location_button.clicked
+    assert within_button.clicked
+    assert slider.value == "80"
+    assert show_results_button.clicked
     params = parse_qs(urlparse(driver.current_url).query)
     assert params["geoId"] == ["105556991"]
-    assert params["distance"] == ["62.137096"]
+    assert params["distance"] == ["49.70968"]
 
 
 def test_missing_search_location_does_not_fall_back_to_default(bot, monkeypatch):

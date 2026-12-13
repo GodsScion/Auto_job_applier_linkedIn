@@ -31,6 +31,7 @@ from random import choice, shuffle
 from datetime import datetime
 
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support.select import Select
@@ -290,7 +291,6 @@ def set_search_location() -> bool:
             sleep(2)
             click_first_search_location_suggestion(search_location)
 
-        ensure_search_distance_in_url()
         return True
     except Exception as e:
         logger.error(
@@ -347,21 +347,85 @@ def search_radius_miles() -> str:
     return value.rstrip("0").rstrip(".") if "." in value else value
 
 
-def ensure_search_distance_in_url() -> None:
-    '''Keep the configured radius in LinkedIn's URL after its location picker updates it.'''
-    current_url = getattr(driver, "current_url", "")
-    if not current_url:
-        return
+def set_search_radius() -> None:
+    '''Set the radius with LinkedIn's distance slider and submit its results control.'''
+    within_button_xpath = (
+        "//button[.//span[starts-with(normalize-space(.), 'Within ') "
+        "and contains(normalize-space(.), ' km')]]"
+    )
+    try:
+        within_button = wait_for_displayed(driver, within_button_xpath, 2)
+    except TimeoutException:
+        location_button = wait_for_displayed(
+            driver,
+            "//*[@role='button' and starts-with(@aria-label, 'Location ')]",
+            5,
+        )
+        location_button.click()
+        within_button = wait_for_displayed(driver, within_button_xpath, 5)
+    within_button.click()
 
-    parsed_url = urlparse(current_url)
-    params = parse_qs(parsed_url.query, keep_blank_values=True)
-    distance = search_radius_miles()
-    if params.get("distance") == [distance]:
-        return
+    radius_slider_xpath = (
+        "//h2[normalize-space()='Distance']/following::input[@type='range'][1]"
+    )
+    radius_slider = wait_for_displayed(driver, radius_slider_xpath, 5)
+    minimum = int(radius_slider.get_attribute("min"))
+    maximum = int(radius_slider.get_attribute("max"))
+    step = int(radius_slider.get_attribute("step"))
+    target = int(search_radius_km)
+    if not minimum <= target <= maximum:
+        raise ValueError(
+            f"Configured search radius {target} km is outside LinkedIn's "
+            f"slider range ({minimum}-{maximum} km)."
+        )
+    if step <= 0 or (target - minimum) % step:
+        raise ValueError(
+            f"Configured search radius {target} km is not selectable on LinkedIn's "
+            f"{step} km slider increments."
+        )
 
-    params["distance"] = [distance]
-    updated_url = parsed_url._replace(query=urlencode(params, doseq=True)).geturl()
-    driver.get(updated_url)
+    scroll_to_view(driver, radius_slider)
+    radius_slider.click()
+    radius_slider.send_keys(Keys.HOME)
+    arrow_steps = (target - minimum) // step
+    if arrow_steps:
+        radius_slider.send_keys(Keys.ARROW_RIGHT * arrow_steps)
+
+    actual_value = int(radius_slider.get_attribute("value"))
+    if actual_value != target:
+        raise RuntimeError(
+            f"LinkedIn's distance slider stayed at {actual_value} km instead of "
+            f"the configured {target} km."
+        )
+
+    show_results_xpath = (
+        "//h2[normalize-space()='Distance']/following::a"
+        "[.//span[normalize-space()='Show results']][1]"
+    )
+    wait_for_displayed(driver, show_results_xpath, 5).click()
+
+    from decimal import Decimal, InvalidOperation
+
+    expected_miles = Decimal(search_radius_km) * Decimal("0.62137096")
+
+    def configured_distance_is_in_url(browser) -> bool:
+        values = parse_qs(urlparse(browser.current_url).query).get("distance", [])
+        for value in values:
+            try:
+                if abs(Decimal(value) - expected_miles) <= Decimal("0.00001"):
+                    return True
+            except (InvalidOperation, ValueError):
+                continue
+        return False
+
+    try:
+        WebDriverWait(driver, 10).until(configured_distance_is_in_url)
+    except TimeoutException as error:
+        actual_distance = parse_qs(urlparse(driver.current_url).query).get("distance")
+        raise RuntimeError(
+            f"LinkedIn did not apply the configured {target} km search radius; "
+            f"the results URL has distance={actual_distance!r}."
+        ) from error
 
 
 def build_jobs_search_url(search_term: str) -> str:
@@ -512,6 +576,8 @@ def apply_filters() -> bool:
             )
             show_results_button.click()
             buffer(3)
+
+        set_search_radius()
 
         global pause_after_filters
         if pause_after_filters and "Turn off Pause after search" == pyautogui.confirm("These are your configured search results and filter. It is safe to change them while this dialog is open, any changes later could result in errors and skipping this search run.", "Please check your results", ["Turn off Pause after search", "Look's good, Continue"]):

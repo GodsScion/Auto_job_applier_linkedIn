@@ -9,7 +9,7 @@ the **Search** and **Filters** tabs of the control panel.
 |---|---|
 | `search_terms` | A list of the phrases to search LinkedIn for, e.g. `["Software Engineer", "Python Developer"]` |
 | `search_location` | One location to select for each LinkedIn search; the bot enters it in LinkedIn's location picker and clicks a visible suggestion. This is not a list of locations. `""` leaves LinkedIn's default location. Examples: `"United States"`, `"Chicago, Illinois, United States"`, `"90001, Los Angeles, California, United States"`, `"Bengaluru, Karnataka, India"` |
-| `search_radius_km` | Search radius in kilometers, from `0` to `160`. Defaults to `40`; LinkedIn's URL expresses this distance in miles |
+| `search_radius_km` | Search radius in kilometers, from `0` to `160` in `5` km increments, matching LinkedIn's slider. Defaults to `40`; LinkedIn's URL expresses this distance in miles |
 | `switch_number` | How many applications to make on one search term before moving to the next. Any number greater than 0, no quotes |
 | `randomize_search_order` | `True` or `False`. Shuffles the order of `search_terms` |
 

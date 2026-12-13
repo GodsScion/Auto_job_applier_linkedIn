@@ -73,7 +73,7 @@ The tool reshapes these to fit the question it is asked:
 | Setting | Default | What it does |
 |---|---|---|
 | `pause_before_submit` | `True` | Pause on the final screen of every application so you can check it before it is sent. The dialog offers **Submit Application**, **Discard Application**, or **Disable Pause** (which turns pausing off for the rest of this run only). **Treated as `False` when `run_in_background = True`** |
-| `pause_at_failed_question` | `True` | Pause and wait for you when the tool cannot confidently answer a question. **If set to `False` it answers randomly.** Also treated as `False` when `run_in_background = True` |
+| `pause_at_failed_question` | `True` | If an Easy Apply form remains stuck after repeated attempts, show a manual-intervention prompt. The bot does not guess answers when this is off: unresolved required questions need manual input or the job is skipped. Background runs cannot accept manual input and skip unresolved jobs |
 | `overwrite_previous_answers` | `False` | The tool remembers the answer it gave to a question and reuses it. Set to `True` to overwrite a saved answer with the current config value |
 
 For a dry run that fills everything in and stops without submitting, see

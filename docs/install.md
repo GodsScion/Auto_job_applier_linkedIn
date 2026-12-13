@@ -33,11 +33,11 @@ https://youtu.be/f9rdz74e1lM (recommended to watch at 2x speed).
 4. **Install [Google Chrome](https://www.google.com/chrome)** in its default location.
    Download the installer from https://www.google.com/chrome.
 
-5. **Chrome Driver is taken care of for you.** `auto_manage_driver = True` (the default in
-   `config/settings.py`) downloads the matching driver automatically. If you would rather
-   manage it yourself, set it to `False` and place the matching
-   [Chrome Driver](https://googlechromelabs.github.io/chrome-for-testing/) where Chrome is
-   installed.
+5. **Chrome Driver is managed automatically by default.** `auto_manage_driver = True` (the
+   default in `config/settings.py`) resolves a matching driver and uses the managed
+   undetected-Chrome setup. If you set it to `False`, the tool uses standard Selenium;
+   Selenium Manager may still resolve the driver automatically. If that fails, provide a
+   matching [Chrome Driver](https://googlechromelabs.github.io/chrome-for-testing/).
 
 6. **Configure the tool** — see [Configuration](configuration.md).
 

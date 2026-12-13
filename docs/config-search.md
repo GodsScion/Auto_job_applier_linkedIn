@@ -8,7 +8,8 @@ the **Search** and **Filters** tabs of the control panel.
 | Setting | What it is |
 |---|---|
 | `search_terms` | A list of the phrases to search LinkedIn for, e.g. `["Software Engineer", "Python Developer"]` |
-| `search_location` | One location included in each LinkedIn search URL (with a location-control fallback); this is not a list of locations. `""` leaves it unfilled. Examples: `"United States"`, `"Chicago, Illinois, United States"`, `"90001, Los Angeles, California, United States"`, `"Bengaluru, Karnataka, India"` |
+| `search_location` | One location to select for each LinkedIn search; the bot enters it in LinkedIn's location picker and clicks a visible suggestion. This is not a list of locations. `""` leaves LinkedIn's default location. Examples: `"United States"`, `"Chicago, Illinois, United States"`, `"90001, Los Angeles, California, United States"`, `"Bengaluru, Karnataka, India"` |
+| `search_radius_km` | Search radius in kilometers, from `0` to `160`. Defaults to `40`; LinkedIn's URL expresses this distance in miles |
 | `switch_number` | How many applications to make on one search term before moving to the next. Any number greater than 0, no quotes |
 | `randomize_search_order` | `True` or `False`. Shuffles the order of `search_terms` |
 
@@ -23,9 +24,9 @@ filters, `[]` for list filters. `True`/`False` filters cannot be left empty.
 | `sort_by` | single | `"Most recent"`, `"Most relevant"`, or `""` |
 | `date_posted` | single | `"Any time"`, `"Past month"`, `"Past week"`, `"Past 24 hours"`, or `""` |
 | `salary` | single | `"$40,000+"` through `"$200,000+"` in $20,000 steps, or `""` |
-| `easy_apply_only` | bool | `True` or `False` |
-| `experience_level` | multiple | `"Internship"`, `"Entry level"`, `"Associate"`, `"Mid-Senior level"`, `"Director"`, `"Executive"` |
-| `job_type` | multiple | `"Full-time"`, `"Part-time"`, `"Contract"`, `"Temporary"`, `"Volunteer"`, `"Internship"`, `"Other"` |
+| `easy_apply_only` | bool | `True` skips external-application jobs; `False` lets the bot open and record external links. It does not complete or submit external-site forms |
+| `experience_level` | multiple | `"Entry-level"`, `"Senior"`, `"Manager"`, `"Director"`, `"Executive"` |
+| `job_type` | multiple | `"Full-time"`, `"Part-time"`, `"Contract"`, `"Volunteer"`, `"Internship"` |
 | `on_site` | multiple | `"On-site"`, `"Remote"`, `"Hybrid"` |
 | `companies` | dynamic multiple | Company names, matched exactly including capitals, e.g. `["Google", "JPMorgan Chase & Co."]` |
 | `location` | dynamic multiple | |

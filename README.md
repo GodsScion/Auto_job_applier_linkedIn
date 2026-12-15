@@ -5,13 +5,17 @@
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2.svg)](https://discord.gg/fFp7uUzWCY)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GodsScion-EA4AAA.svg)](https://github.com/sponsors/GodsScion)
 
-A free, open-source tool that automates job applications on LinkedIn. It runs entirely on
-your own computer, using your own LinkedIn account. It finds jobs relevant to you, fills in
-the application questions — optionally with AI help — and applies using the resume you
-provide. Can apply to 100+ jobs in under an hour.
+A free, open-source tool that searches LinkedIn using your configured terms and filters. It
+automates supported Easy Apply flows and can open and record external application links;
+external-site forms are not completed or submitted by the bot. Processing speed and results
+depend on LinkedIn, your settings, and the job listings.
 
-Nothing is uploaded anywhere: your details stay in local files, and the control panel is
-reachable only from your own machine.
+The control panel and configuration, history, and log files are local, and the control panel
+binds to your own machine. While running, the bot interacts with LinkedIn through your
+signed-in session and sends application information there, including answers and any resume
+you submit. If AI is enabled, job and
+company text, application questions, and configured profile information may also be sent to
+your selected AI provider. External application sites have their own data handling.
 
 ## 📽️ See it in Action
 
@@ -35,19 +39,24 @@ no terminal commands.
     - **Linux:** `start.sh` (run `./start.sh` in a terminal)
 
     The first run sets things up automatically (it may take a minute). After that it's quick.
-4. Your browser opens the **control panel** automatically (the exact address, e.g.
-   `http://127.0.0.1:5000`, is shown in the launcher window). Fill in the tabs —
+4. Your browser opens the **control panel** automatically (Microsoft Edge on Windows,
+   so Chrome stays available to the bot). The exact address, e.g. `http://127.0.0.1:5000`,
+   is shown in the launcher window. Fill in the tabs —
    **Account, Profile, Search, Filters, Run settings** — and click **Save**.
-5. Go to the **Run** tab and click **Start**. A Chrome window opens and begins applying —
-   keep it in the foreground. You can watch progress in the log and click **Stop** any time.
+5. Go to the **Run** tab and click **Start**. Chrome opens and processes your configured
+   searches. Easy Apply forms are handled according to your run settings; external
+   application links open separately and must be completed on the employer's site. Keep
+   Chrome in the foreground so you can review answers and respond to questions. You can
+   watch progress in the log and click **Stop** any time.
 
 Your settings are saved locally in `user_config.json`. If you prefer the classic setup,
 editing `config/*.py` by hand still works exactly as before — see
 [Installation](docs/install.md) and [Configuration](docs/configuration.md).
 
 > **Tip for your first run:** set `stop_before_submit = True` in `config/settings.py` to have
-> the tool fill in every application and stop at the Review step without submitting, so you
-> can see what it would say before you trust it.
+> completed Easy Apply forms stop at Review and be discarded without submitting. This does
+> not stop external application links from opening; set `easy_apply_only = True` if you want
+> to skip those during a dry run.
 > [More on dry runs](docs/config-settings.md#dry-runs-stop_before_submit).
 
 ## 📚 Documentation

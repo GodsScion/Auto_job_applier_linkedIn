@@ -11,8 +11,13 @@ to change it, and they work together:
 
 `user_config.json` is applied *over* the defaults in `config/*.py`, and only for names that
 already exist there — so the panel can never introduce a setting the code does not know
-about. If `user_config.json` does not exist, everything comes from the `.py` files and the
-tool behaves exactly as it always has. Nothing is ever uploaded anywhere.
+about. If `user_config.json` does not exist, everything comes from the `.py` files. The
+control panel binds to `127.0.0.1`, but the bot still communicates with LinkedIn to search
+and submit Easy Apply information through your signed-in session. If AI is enabled, relevant
+job text, application questions, and configured profile information may be sent to the
+selected AI provider.
+External application links open employer sites, where any information you enter is handled
+by that site.
 
 ## Do it in this order
 
@@ -43,7 +48,8 @@ shows your Applied Jobs history.
 
 ## Not everything is in the control panel
 
-These are set by editing the `.py` file, and have no control-panel field:
+Examples of settings that are still set by editing the `.py` file and have no control-panel
+field:
 
 | Setting | File | Page |
 |---|---|---|

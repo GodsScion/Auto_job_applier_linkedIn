@@ -31,6 +31,7 @@ import signal
 import subprocess
 import threading
 import importlib
+import webbrowser
 
 import config_schema
 from config import _overrides
@@ -550,6 +551,33 @@ def _resolve_port(preferred: int = 5000) -> int:
         return probe.getsockname()[1]
 
 
+def _open_control_panel(url: str) -> None:
+    if sys.platform == "win32":
+        edge_paths = [
+            os.path.join(os.environ.get(program_files, ""), "Microsoft", "Edge", "Application", "msedge.exe")
+            for program_files in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA")
+            if os.environ.get(program_files)
+        ]
+        edge_path = next((path for path in edge_paths if os.path.isfile(path)), None)
+        if edge_path:
+            try:
+                subprocess.Popen(
+                    [edge_path, url],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                return
+            except OSError as err:
+                app.logger.warning("Couldn't open the control panel in Microsoft Edge: %s", err)
+        else:
+            app.logger.warning(
+                "Microsoft Edge was not found. If the control panel opens in Chrome, "
+                "close Chrome before starting the bot so it can use your saved profile."
+            )
+    webbrowser.open(url)
+
+
 if __name__ == '__main__':
     # SECURITY: localhost only, debug OFF. This app handles credentials.
     port = _resolve_port(5000)
@@ -560,9 +588,8 @@ if __name__ == '__main__':
         flush=True,
     )
     # The launcher scripts set PANEL_OPEN_BROWSER=1 so the browser opens itself,
-    # to the right port, cross-platform. Running `python app.py` by hand won't.
+    # to the right port. On Windows, Edge keeps Chrome available to the bot.
+    # Running `python app.py` by hand won't open a browser.
     if os.environ.get("PANEL_OPEN_BROWSER", "").strip() not in ("", "0", "false", "False"):
-        import threading
-        import webbrowser
-        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+        threading.Timer(1.5, lambda: _open_control_panel(url)).start()
     app.run(host="127.0.0.1", port=port, debug=False)

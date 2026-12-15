@@ -24,6 +24,9 @@ search_terms = ["Software Engineer", "Software Developer", "Python Developer", "
 # Search location, this will be filled in "City, state, or zip code" search box. If left empty as "", tool will not fill it.
 search_location = "United States"               # Some valid examples: "", "United States", "India", "Chicago, Illinois, United States", "90001, Los Angeles, California, United States", "Bengaluru, Karnataka, India", etc.
 
+# Search radius around the selected location in kilometers. LinkedIn accepts this in miles in the URL.
+search_radius_km = 40              # 0 to 160, in 5 km increments
+
 # After how many number of applications in current search should the bot switch to next search? 
 switch_number = 30                 # Only numbers greater than 0... Don't put in quotes
 
@@ -54,8 +57,8 @@ salary = ""                        # "$40,000+", "$60,000+", "$80,000+", "$100,0
 
 easy_apply_only = True             # True or False, Note: True or False are case-sensitive
 
-experience_level = []              # (multiple select) "Internship", "Entry level", "Associate", "Mid-Senior level", "Director", "Executive"
-job_type = []                      # (multiple select) "Full-time", "Part-time", "Contract", "Temporary", "Volunteer", "Internship", "Other"
+experience_level = []              # (multiple select) "Entry-level", "Senior", "Manager", "Director", "Executive"
+job_type = []                      # Employment type (multiple select) "Part-time", "Contract", "Internship", "Full-time", "Volunteer"
 on_site = []                       # (multiple select) "On-site", "Remote", "Hybrid"
 
 companies = []                     # (dynamic multiple select) make sure the name you type in list exactly matches with the company name you're looking for, including capitals. 

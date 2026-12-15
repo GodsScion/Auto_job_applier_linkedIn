@@ -60,6 +60,7 @@ def validate_personals() -> None | ValueError | TypeError:
     check_string(last_name, "last_name", min_length=1)
 
     check_string(phone_number, "phone_number", min_length=10)
+    check_string(phone_country_code, "phone_country_code")
 
     check_string(current_city, "current_city")
     
@@ -85,6 +86,10 @@ def validate_questions() -> None | ValueError | TypeError:
 
     check_string(default_resume_path, "default_resume_path")
     check_string(years_of_experience, "years_of_experience")
+    check_string(additional_months_of_experience, "additional_months_of_experience")
+    if additional_months_of_experience:
+        if not additional_months_of_experience.isdecimal() or int(additional_months_of_experience) > 11:
+            raise ValueError("additional_months_of_experience must be blank or a whole number from 0 to 11.")
     check_string(require_visa, "require_visa", ["Yes", "No"])
     check_string(website, "website")
     check_string(linkedIn, "linkedIn")
@@ -113,6 +118,11 @@ def validate_search() -> None | ValueError | TypeError:
 
     check_list(search_terms, "search_terms", min_length=1)
     check_string(search_location, "search_location")
+    check_int(search_radius_km, "search_radius_km", 0)
+    if search_radius_km > 160:
+        raise ValueError('The variable "search_radius_km" in "config/search.py" must be no greater than 160.')
+    if search_radius_km % 5:
+        raise ValueError('The variable "search_radius_km" in "config/search.py" must be a multiple of 5.')
     check_int(switch_number, "switch_number", 1)
     check_boolean(randomize_search_order, "randomize_search_order")
 
@@ -122,8 +132,12 @@ def validate_search() -> None | ValueError | TypeError:
 
     check_boolean(easy_apply_only, "easy_apply_only")
 
-    check_list(experience_level, "experience_level", ["Internship", "Entry level", "Associate", "Mid-Senior level", "Director", "Executive"])
-    check_list(job_type, "job_type", ["Full-time", "Part-time", "Contract", "Temporary", "Volunteer", "Internship", "Other"])
+    check_list(experience_level, "experience_level", [
+        "Entry-level", "Senior", "Manager", "Director", "Executive",
+    ])
+    check_list(job_type, "job_type", [
+        "Part-time", "Contract", "Internship", "Full-time", "Volunteer",
+    ])
     check_list(on_site, "on_site", ["On-site", "Remote", "Hybrid"])
 
     check_list(companies, "companies")
@@ -158,8 +172,12 @@ def validate_secrets() -> None | ValueError | TypeError:
     global __validation_file_path
     __validation_file_path = "config/secrets.py"
 
-    check_string(username, "username", min_length=5)
-    check_string(password, "password", min_length=5)
+    check_string(username, "username")
+    if username:
+        check_string(username, "username", min_length=5)
+    check_string(password, "password")
+    if password:
+        check_string(password, "password", min_length=5)
 
     check_boolean(use_AI, "use_AI")
     check_string(llm_api_url, "llm_api_url", min_length=5)
@@ -177,6 +195,7 @@ def validate_settings() -> None | ValueError | TypeError:
     __validation_file_path = "config/settings.py"
 
     check_boolean(close_tabs, "close_tabs")
+    check_boolean(share_profile_on_external_apply, "share_profile_on_external_apply")
     check_boolean(follow_companies, "follow_companies")
     # check_boolean(connect_hr, "connect_hr")
     # check_string(connect_request_message, "connect_request_message", min_length=10)

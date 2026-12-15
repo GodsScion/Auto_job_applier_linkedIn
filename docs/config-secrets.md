@@ -10,16 +10,23 @@ of the control panel.
 | `username` | Your LinkedIn username/email |
 | `password` | Your LinkedIn password |
 
-**Both are optional.** If you leave them at their defaults, the tool logs in using the
-browser's saved profile, or asks you to log in manually in the Chrome window it opens.
+**Both are optional.** Chrome 136 and newer requires automation to use a separate local
+Chrome profile, so the tool does not reuse your normal Chrome profile. The automation
+profile is kept between runs. If it is not already signed in, log in once in the Chrome
+window; **Continue with Google** works, and you do not need a LinkedIn password.
 
-Nothing here leaves your computer. `config/secrets.py` and `user_config.json` stay on disk.
+The settings files stay on disk, but the bot interacts with LinkedIn through your signed-in
+Chrome session and sends application answers and any uploaded resume to LinkedIn as part of
+applying. When AI is enabled, the job description, company information, application
+question, and configured `user_information_all` may be sent to the selected AI provider.
+Check that provider's data handling terms before enabling AI.
 
 ## AI setup (optional)
 
-AI is **off by default**. When it is on, it helps answer free-text application questions and
-can read the required skills out of a job description. It needs either a paid API key or a
-local model server, which is why it stays off.
+AI is **off by default**. When it is on, it can draft answers to eligible application
+questions and extract skills from a job description. It does not decide which jobs are
+eligible or whether external application links are opened. It needs either a paid API key or
+a local model server, which is why it stays off.
 
 The AI layer is provider-agnostic — it is built on **LangChain + LangGraph**, so one set of
 options covers every provider.

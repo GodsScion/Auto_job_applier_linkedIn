@@ -349,6 +349,9 @@ def search_radius_miles() -> str:
 
 def set_search_radius() -> None:
     '''Set the radius with LinkedIn's distance slider and submit its results control.'''
+    if search_radius_km == 40:
+        return
+
     within_button_xpath = (
         "//button[.//span[starts-with(normalize-space(.), 'Within ') "
         "and contains(normalize-space(.), ' km')]]"
@@ -1100,6 +1103,8 @@ def expand_job_description() -> None:
         try:
             if not more.is_displayed():
                 continue
+            if driver is not None and hasattr(driver, "execute_script"):
+                scroll_to_view(driver, more)
             more.click()
             buffer(click_gap)
             return
@@ -1118,7 +1123,10 @@ def read_job_description_text() -> str:
         "jobs-box__html-content",
     ):
         try:
-            description = find_by_class(driver, class_name, 1).text.strip()
+            description_element = find_by_class(driver, class_name, 1)
+            if driver is not None and hasattr(driver, "execute_script"):
+                scroll_to_view(driver, description_element)
+            description = description_element.text.strip()
         except (NoSuchElementException, TimeoutException, StaleElementReferenceException):
             continue
         if description:
@@ -1754,12 +1762,17 @@ def answer_questions(
 
 # The apply button, Easy Apply or external. `id` is stable and semantic; the class is the
 # fallback for older renders. Never the design-system size token (artdeco-button--<n>).
-apply_button_xpath = ".//button[@id='jobs-apply-button-id' or contains(@class,'jobs-apply-button')]"
-external_apply_link_xpath = (
-    ".//a[contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), "
-    "'apply on company website') or (contains(@href, '/safety/go/') and @target='_blank')]"
+apply_button_xpath = "//button[@id='jobs-apply-button-id' or contains(@class,'jobs-apply-button')]"
+external_apply_control_xpath = (
+    "//*[self::a or self::button]["
+    "contains(translate(@aria-label, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), "
+    "'apply on company website') or "
+    "(self::a and contains(@href, '/safety/go/') and @target='_blank')]"
 )
-external_apply_xpath = f"{external_apply_link_xpath} | {apply_button_xpath}"
+external_apply_xpath = (
+    f"{external_apply_control_xpath} | "
+    "//button[@id='jobs-apply-button-id' or contains(@class,'jobs-apply-button')]"
+)
 
 def external_apply(pagination_element: WebElement, job_id: str, job_link: str, resume: str, date_listed, application_link: str, screenshot_name: str) -> tuple[bool, str, int]:
     '''
@@ -1778,13 +1791,31 @@ def external_apply(pagination_element: WebElement, job_id: str, job_link: str, r
             return True, application_link, tabs_count
     try:
         existing_windows = set(driver.window_handles)
-        wait.until(EC.element_to_be_clickable((By.XPATH, external_apply_xpath))).click()
-        external_window = WebDriverWait(driver, 10).until(
-            lambda current_driver: next(
+        current_url = driver.current_url
+        try:
+            external_link = wait_for_displayed(driver, external_apply_control_xpath, 5)
+        except TimeoutException:
+            external_link = wait_for_displayed(driver, apply_button_xpath, 5)
+        scroll_to_view(driver, external_link)
+        try:
+            external_link.click()
+        except (ElementClickInterceptedException, ElementNotInteractableException):
+            logger.info("Normal click on external Apply link failed; retrying the visible link with a browser click.")
+            driver.execute_script("arguments[0].click();", external_link)
+
+        def external_destination_opened(current_driver):
+            new_window = next(
                 (handle for handle in current_driver.window_handles if handle not in existing_windows),
-                False,
+                None,
             )
-        )
+            if new_window:
+                return new_window
+            if current_driver.current_url != current_url:
+                return current_driver.current_window_handle
+            return False
+
+        external_window = WebDriverWait(driver, 8).until(external_destination_opened)
+
         tabs_count = len(driver.window_handles)
         driver.switch_to.window(external_window)
         if "/safety/go/" in driver.current_url:
@@ -1795,8 +1826,10 @@ def external_apply(pagination_element: WebElement, job_id: str, job_link: str, r
         driver.switch_to.window(linkedIn_tab)
         return False, application_link, tabs_count
     except Exception as e:
-        # print_lg(e)
-        logger.warning("Failed to open external application link!")
+        logger.warning("Failed to open external application link: %s: %s", type(e).__name__, e)
+        print_lg(
+            f"Failed to open external application link: {type(e).__name__}: {e}"
+        )
         failed_job(job_id, job_link, resume, date_listed, "Could not click the external Apply link or open its tab.", e, application_link, screenshot_name)
         global failed_count
         failed_count += 1
@@ -2223,9 +2256,8 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                         #     message_box = driver.find_element(By.XPATH, "//div[@aria-label='Write a message…']")
                         #     message_box.send_keys()
                         #     try_xp(driver, "//button[normalize-space()='Send']")        
-                    except Exception as e:
-                        print_lg(f'HR info was not given for "{title}" with Job ID: {job_id}!')
-                        # print_lg(e)
+                    except Exception:
+                        logger.debug("No hiring-manager information is available for job %s.", job_id)
 
 
                     # Calculation of date posted

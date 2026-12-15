@@ -300,6 +300,7 @@ def test_a_javascript_job_is_not_skipped_by_the_bad_word_java(bot, monkeypatch):
     monkeypatch.setattr(bot, "security_clearance", True)     # keep the clearance scan out of it
     monkeypatch.setattr(bot, "current_experience", -1)
     monkeypatch.setattr(bot, "print_lg", lambda *a, **k: None)
+    monkeypatch.setattr(bot, "scroll_to_view", lambda *a, **k: None)
     monkeypatch.setattr(bot, "find_by_class",
                         lambda *a, **k: FakeElement(text="Senior JavaScript engineer, React and Node."))
 
@@ -703,6 +704,18 @@ def test_search_radius_sets_linkedin_slider_and_submits_results(bot, monkeypatch
     assert params["distance"] == ["49.70968"]
 
 
+def test_default_forty_kilometer_radius_skips_linkedin_slider(bot, monkeypatch):
+    monkeypatch.setattr(bot, "search_radius_km", 40)
+    monkeypatch.setattr(bot, "driver", object())
+    monkeypatch.setattr(
+        bot,
+        "wait_for_displayed",
+        lambda *_args, **_kwargs: pytest.fail("The unchanged default slider should not be opened"),
+    )
+
+    bot.set_search_radius()
+
+
 def test_missing_search_location_does_not_fall_back_to_default(bot, monkeypatch):
     monkeypatch.setattr(bot, "search_location", "Kochi")
     monkeypatch.setattr(bot, "driver", object())
@@ -1068,6 +1081,7 @@ def test_unreadable_job_description_skips_the_job(bot, monkeypatch):
 def test_reads_job_description_from_modern_linkedin_selector(bot, monkeypatch):
     description = FakeElement(text="Python Developer role. 3+ years of experience.")
     searched = []
+    scrolled = []
 
     def find_description(_driver, class_name, _timeout):
         searched.append(class_name)
@@ -1075,24 +1089,38 @@ def test_reads_job_description_from_modern_linkedin_selector(bot, monkeypatch):
             return description
         raise NoSuchElementException(class_name)
 
+    monkeypatch.setattr(
+        bot,
+        "driver",
+        types.SimpleNamespace(
+            execute_script=lambda *_: None,
+            find_elements=lambda *_: [],
+        ),
+    )
     monkeypatch.setattr(bot, "find_by_class", find_description)
+    monkeypatch.setattr(bot, "scroll_to_view", lambda _driver, element, **kwargs: scrolled.append(element))
 
     assert bot.read_job_description_text() == description.text
     assert searched == ["jobs-description-content__text"]
+    assert scrolled == [description]
 
 
 def test_expands_job_description_before_reading_text(bot, monkeypatch):
     more_xpath = "//*[contains(@class,'jobs-description')]//span[normalize-space(.)='more']"
     more = FakeElement(text=" more")
     driver = FakeElement(children={more_xpath: [more]})
+    driver.execute_script = lambda *_: None
     description = FakeElement(text="HR Operations Manager. 5 years of experience.")
+    scrolled = []
 
     monkeypatch.setattr(bot, "driver", driver)
     monkeypatch.setattr(bot, "buffer", lambda *args: None)
+    monkeypatch.setattr(bot, "scroll_to_view", lambda _driver, element, **kwargs: scrolled.append(element))
     monkeypatch.setattr(bot, "find_by_class", lambda *args: description)
 
     assert bot.read_job_description_text() == description.text
     assert more.clicked
+    assert scrolled == [more, description]
 
 
 def test_reads_job_description_from_about_the_job_section(bot, monkeypatch):
@@ -1191,7 +1219,8 @@ def test_non_easy_apply_job_is_counted_as_skipped(bot, monkeypatch):
     assert bot.skip_count == 1
 
 
-def test_external_apply_clicks_linkedin_company_website_anchor(bot, monkeypatch):
+@pytest.mark.parametrize("tag_name", ["a", "button"])
+def test_external_apply_clicks_linkedin_company_website_control(bot, monkeypatch, tag_name):
     class FakeDriver:
         def __init__(self):
             self.window_handles = ["linkedin"]
@@ -1215,22 +1244,40 @@ def test_external_apply_clicks_linkedin_company_website_anchor(bot, monkeypatch)
             raise NoSuchElementException(locator)
 
     driver = FakeDriver()
-    external_link = FakeElement(attributes={
-        "aria-label": "Apply on company website",
-        "href": "https://www.linkedin.com/safety/go/?url=company",
-        "target": "_blank",
-    })
+    external_attributes = {"aria-label": "Apply on company website"}
+    if tag_name == "a":
+        external_attributes.update({
+            "href": "https://www.linkedin.com/safety/go/?url=company",
+            "target": "_blank",
+        })
+    external_link = FakeElement(attributes=external_attributes)
+    external_link.tag_name = tag_name
 
     def open_external_tab():
         external_link.clicked = True
         driver.window_handles.append("external")
 
     external_link.click = open_external_tab
+    click_order = []
+
+    def scroll_to_external(_driver, element, *_args, **_kwargs):
+        assert element is external_link
+        click_order.append("scroll")
+
+    original_click = external_link.click
+
+    def click_after_scroll():
+        assert click_order == ["scroll"]
+        click_order.append("click")
+        original_click()
+
+    external_link.click = click_after_scroll
     monkeypatch.setattr(bot, "driver", driver)
     monkeypatch.setattr(bot, "easy_apply_only", False)
     monkeypatch.setattr(bot, "close_tabs", False)
     monkeypatch.setattr(bot, "linkedIn_tab", "linkedin")
-    monkeypatch.setattr(bot, "wait", types.SimpleNamespace(until=lambda condition: condition(driver)))
+    monkeypatch.setattr(bot, "wait_for_displayed", lambda *_args, **_kwargs: external_link)
+    monkeypatch.setattr(bot, "scroll_to_view", scroll_to_external)
 
     class ImmediateWait:
         def __init__(self, current_driver, timeout):
@@ -1243,6 +1290,7 @@ def test_external_apply_clicks_linkedin_company_website_anchor(bot, monkeypatch)
             return result
 
     monkeypatch.setattr(bot, "WebDriverWait", ImmediateWait)
+    monkeypatch.setattr(bot, "print_lg", lambda *args, **kwargs: None)
     continue_clicks = []
 
     def continue_external(current_driver, *args, **kwargs):
@@ -1259,6 +1307,8 @@ def test_external_apply_clicks_linkedin_company_website_anchor(bot, monkeypatch)
     )
 
     assert external_link.clicked
+    assert "self::button" in bot.external_apply_control_xpath
+    assert click_order == ["scroll", "click"]
     assert continue_clicks == ["external"]
     assert skip is False
     assert application_link == "https://www.capgemini.com/jobs/576461"

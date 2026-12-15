@@ -1219,6 +1219,23 @@ def test_non_easy_apply_job_is_counted_as_skipped(bot, monkeypatch):
     assert bot.skip_count == 1
 
 
+def test_share_profile_preference_is_exposed_in_run_settings():
+    import config_schema
+
+    fields = next(
+        section["fields"] for section in config_schema.SCHEMA
+        if section["section"] == "Run settings"
+    )
+    preference = next(
+        field for field in fields
+        if field["key"] == "share_profile_on_external_apply"
+    )
+
+    assert preference["config_module"] == "settings"
+    assert preference["type"] == "bool"
+    assert preference["label"] == "Share profile on external applications"
+
+
 @pytest.mark.parametrize("tag_name", ["a", "button"])
 def test_external_apply_clicks_linkedin_company_website_control(bot, monkeypatch, tag_name):
     class FakeDriver:
@@ -1242,6 +1259,9 @@ def test_external_apply_clicks_linkedin_company_website_control(bot, monkeypatch
             if locator == bot.external_apply_xpath:
                 return external_link
             raise NoSuchElementException(locator)
+
+        def find_elements(self, by, locator):
+            return []
 
     driver = FakeDriver()
     external_attributes = {"aria-label": "Apply on company website"}
@@ -1276,7 +1296,12 @@ def test_external_apply_clicks_linkedin_company_website_control(bot, monkeypatch
     monkeypatch.setattr(bot, "easy_apply_only", False)
     monkeypatch.setattr(bot, "close_tabs", False)
     monkeypatch.setattr(bot, "linkedIn_tab", "linkedin")
-    monkeypatch.setattr(bot, "wait_for_displayed", lambda *_args, **_kwargs: external_link)
+    def find_external_control(_driver, xpath, _timeout):
+        if xpath == bot.share_profile_continue_xpath:
+            raise TimeoutException("No profile-sharing prompt")
+        return external_link
+
+    monkeypatch.setattr(bot, "wait_for_displayed", find_external_control)
     monkeypatch.setattr(bot, "scroll_to_view", scroll_to_external)
 
     class ImmediateWait:
@@ -1314,6 +1339,105 @@ def test_external_apply_clicks_linkedin_company_website_control(bot, monkeypatch
     assert application_link == "https://www.capgemini.com/jobs/576461"
     assert tabs == 2
     assert driver.current_window_handle == "linkedin"
+
+
+@pytest.mark.parametrize(
+    ("desired_state", "initial_state", "expected_toggle_clicks"),
+    [(True, True, 0), (True, False, 1), (False, True, 1)],
+)
+def test_share_profile_prompt_sets_toggle_and_clicks_continue(
+    bot, monkeypatch, desired_state, initial_state, expected_toggle_clicks
+):
+    class ProfileSwitch(FakeElement):
+        def __init__(self, checked):
+            super().__init__()
+            self.checked = checked
+
+        def is_selected(self):
+            return self.checked
+
+    class FakeDriver:
+        def __init__(self):
+            self.window_handles = ["linkedin"]
+            self.current_window_handle = "linkedin"
+            self.urls = {
+                "linkedin": "https://www.linkedin.com/jobs/view/123",
+                "external": "https://www.linkedin.com/safety/go/?url=employer",
+            }
+            self.switch_to = types.SimpleNamespace(window=self.switch_window)
+            self.prompt_visible = False
+
+        @property
+        def current_url(self):
+            return self.urls[self.current_window_handle]
+
+        def switch_window(self, handle):
+            self.current_window_handle = handle
+
+        def find_elements(self, by, locator):
+            return []
+
+    driver = FakeDriver()
+    toggle_clicks = []
+    profile_switch = ProfileSwitch(initial_state)
+    switch_track = FakeElement()
+
+    def click_switch_track():
+        toggle_clicks.append(True)
+        profile_switch.checked = not profile_switch.checked
+
+    switch_track.click = click_switch_track
+    prompt_container = FakeElement(children={
+        ".//input[@role='switch' and @aria-label='Tap to toggle setting']": [profile_switch],
+    })
+    profile_switch.children["following-sibling::span[1]"] = switch_track
+    apply_control = FakeElement()
+    continue_link = FakeElement()
+    continue_link.children["./ancestor::*[.//input[@role='switch']][1]"] = prompt_container
+
+    def click_apply_control():
+        apply_control.clicked = True
+        driver.prompt_visible = True
+
+    apply_control.click = click_apply_control
+
+    def click_continue():
+        continue_link.clicked = True
+        driver.window_handles.append("external")
+
+    continue_link.click = click_continue
+
+    monkeypatch.setattr(bot, "driver", driver)
+    monkeypatch.setattr(bot, "easy_apply_only", False)
+    monkeypatch.setattr(bot, "close_tabs", False)
+    monkeypatch.setattr(bot, "linkedIn_tab", "linkedin")
+    monkeypatch.setattr(bot, "share_profile_on_external_apply", desired_state)
+    monkeypatch.setattr(
+        bot,
+        "wait_for_displayed",
+        lambda _driver, xpath, _timeout: (
+            continue_link if xpath == bot.share_profile_continue_xpath else apply_control
+        ),
+    )
+    monkeypatch.setattr(bot, "scroll_to_view", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(bot, "wait_span_click", lambda current_driver, *_args, **_kwargs: (
+        current_driver.urls.__setitem__(
+            "external", "https://employer.example/jobs/123"
+        ) or True
+    ))
+    monkeypatch.setattr(bot, "print_lg", lambda *args, **kwargs: None)
+    monkeypatch.setattr(bot, "failed_job", lambda *args, **kwargs: pytest.fail("External apply failed"))
+
+    skip, application_link, _tabs = bot.external_apply(
+        object(), "123", "linkedin-job", "resume", None, "Easy Applied", "shot"
+    )
+
+    assert apply_control.clicked
+    assert len(toggle_clicks) == expected_toggle_clicks
+    assert profile_switch.is_selected() is desired_state
+    assert continue_link.clicked
+    assert skip is False
+    assert application_link == "https://employer.example/jobs/123"
 
 
 # --------------------------- C: resilient Easy Apply detection ---------------------

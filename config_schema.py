@@ -257,6 +257,8 @@ SCHEMA = [
         "fields": [
             _f("Run settings", "settings", "run_in_background", "Run in background", "bool",
                "Hide the Chrome window while it works. Note: turning this on disables the 'pause before submit' and 'pause on hard questions' safety pauses."),
+            _f("Run settings", "settings", "share_profile_on_external_apply", "Share profile on external applications", "bool",
+               "Choose the state of LinkedIn's 'Share your profile?' toggle when it appears before an external application. On shares your LinkedIn profile with the job poster; off is a privacy choice and does not change the answers you submit on the employer's site."),
             _f("Run settings", "questions", "pause_before_submit", "Pause before submitting", "bool",
                "Pause on the final screen of each application so you can review it before it's sent. Recommended on. Ignored when 'Run in background' is on."),
             _f("Run settings", "questions", "pause_at_failed_question", "Pause on hard questions", "bool",

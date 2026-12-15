@@ -25,6 +25,9 @@ close_tabs = False                  # True or False, Note: True or False are cas
 Note: RECOMMENDED TO LEAVE IT AS `True`, if you set it `False`, be sure to CLOSE ALL TABS BEFORE CLOSING THE BROWSER!!!
 '''
 
+# Share your LinkedIn profile with job posters when LinkedIn shows its external-apply prompt?
+share_profile_on_external_apply = True  # True or False
+
 # Follow easy applied companies
 follow_companies = False            # True or False, Note: True or False are case-sensitive
 

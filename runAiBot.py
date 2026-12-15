@@ -1774,6 +1774,60 @@ external_apply_xpath = (
     "//button[@id='jobs-apply-button-id' or contains(@class,'jobs-apply-button')]"
 )
 
+share_profile_continue_xpath = (
+    "//a[contains(@href, '/safety/go/') and .//span[normalize-space()='Continue']]"
+)
+
+
+def handle_share_profile_prompt() -> bool:
+    '''Set LinkedIn's optional profile-sharing toggle and continue from its prompt.'''
+    try:
+        continue_link = wait_for_displayed(driver, share_profile_continue_xpath, 2)
+    except TimeoutException:
+        return False
+
+    try:
+        prompt_container = continue_link.find_element(
+            By.XPATH,
+            "./ancestor::*[.//input[@role='switch']][1]",
+        )
+    except NoSuchElementException:
+        prompt_container = driver
+
+    switches = prompt_container.find_elements(
+        By.XPATH,
+        ".//input[@role='switch' and @aria-label='Tap to toggle setting']",
+    )
+    if switches:
+        profile_switch = switches[0]
+        desired_state = bool(share_profile_on_external_apply)
+        current_state = profile_switch.is_selected()
+        if current_state != desired_state:
+            switch_track = profile_switch.find_element(
+                By.XPATH, "following-sibling::span[1]"
+            )
+            scroll_to_view(driver, switch_track)
+            switch_track.click()
+            WebDriverWait(driver, 3).until(
+                lambda _driver: profile_switch.is_selected() == desired_state
+            )
+        print_lg(
+            "LinkedIn profile sharing is "
+            + ("on" if desired_state else "off")
+            + " for this external application."
+        )
+    elif not share_profile_on_external_apply:
+        raise NoSuchElementException(
+            "LinkedIn showed the profile-sharing prompt, but its toggle was not found; "
+            "not continuing with profile sharing enabled."
+        )
+
+    continue_link = wait_for_displayed(driver, share_profile_continue_xpath, 5)
+    scroll_to_view(driver, continue_link)
+    continue_link.click()
+    return True
+
+
 def external_apply(pagination_element: WebElement, job_id: str, job_link: str, resume: str, date_listed, application_link: str, screenshot_name: str) -> tuple[bool, str, int]:
     '''
     Function to open new tab and save external job application links
@@ -1802,6 +1856,8 @@ def external_apply(pagination_element: WebElement, job_id: str, job_link: str, r
         except (ElementClickInterceptedException, ElementNotInteractableException):
             logger.info("Normal click on external Apply link failed; retrying the visible link with a browser click.")
             driver.execute_script("arguments[0].click();", external_link)
+
+        handle_share_profile_prompt()
 
         def external_destination_opened(current_driver):
             new_window = next(

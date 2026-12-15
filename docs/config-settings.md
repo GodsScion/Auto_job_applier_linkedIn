@@ -8,6 +8,7 @@ Behaviour of the tool itself, rather than what it says in an application. Mostly
 | Setting | Default | What it does |
 |---|---|---|
 | `close_tabs` | `False` | Whether to close the tabs opened for external (non-Easy-Apply) applications. **If you set this to `False`, close all tabs before closing the browser.** |
+| `share_profile_on_external_apply` | `True` | Sets LinkedIn's **Share your profile?** toggle before continuing to an external application. Turn it off as a privacy choice to avoid sharing your LinkedIn profile with that job poster; this does not change information you choose to submit on the employer's site |
 | `follow_companies` | `False` | Follow a company when submitting an Easy Apply application to it |
 
 ## Continuous running (beta)

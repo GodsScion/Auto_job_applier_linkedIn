@@ -1,6 +1,7 @@
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, Response, request, jsonify, render_template
 from flask_cors import CORS
 import csv
+import io
 from datetime import datetime
 import os
 
@@ -42,6 +43,46 @@ def get_applied_jobs():
                     'Date_Applied': row['Date Applied']
                 })
         return jsonify(jobs)
+    except FileNotFoundError:
+        return jsonify({"error": "No applications history found"}), 404
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+# Columns of the downloaded file, in order
+EXPORT_COLUMNS = ['company', 'role', 'status', 'appliedAt', 'platform', 'url']
+
+def clean_cell(value: str | None) -> str:
+    '''
+    Returns `value` as one line of plain text for a CSV cell.
+    - Job titles and company names come from a web page. A spreadsheet runs a cell that starts
+      with =, +, - or @ as a formula, so such a cell gets a leading apostrophe.
+    '''
+    text = ' '.join((value or '').split())
+    return "'" + text if text.startswith(('=', '+', '-', '@')) else text
+
+@app.route('/applied-jobs/export', methods=['GET'])
+def export_applied_jobs() -> Response | tuple[Response, int]:
+    '''
+    Downloads the applied jobs as a short CSV file, one row per job, for a spreadsheet or a job tracker.
+    - Jobs whose 'Date Applied' is still "Pending" are left out, as they are not applied to yet.
+    - The history file itself is only read, never changed.
+    '''
+    try:
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(EXPORT_COLUMNS)
+        with open(os.path.join(PATH, 'all_applied_applications_history.csv'), 'r', encoding='utf-8') as file:
+            for row in csv.DictReader(file):
+                dateApplied = (row.get('Date Applied') or '')[:10]
+                try:
+                    datetime.strptime(dateApplied, '%Y-%m-%d')
+                except ValueError:
+                    continue
+                writer.writerow([clean_cell(row.get('Company')), clean_cell(row.get('Title')), 'Applied',
+                                 dateApplied, 'LinkedIn', clean_cell(row.get('Job Link'))])
+        # utf-8-sig, so that Excel shows accented letters correctly
+        return Response(output.getvalue().encode('utf-8-sig'), mimetype='text/csv',
+                        headers={'Content-Disposition': 'attachment; filename="applied_jobs.csv"'})
     except FileNotFoundError:
         return jsonify({"error": "No applications history found"}), 404
     except Exception as e:

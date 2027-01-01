@@ -178,3 +178,33 @@ def test_easy_apply_detection_is_an_ordered_fallback_list(bot):
 # ------------------------------- M: the no-submit flag -----------------------------
 def test_stop_before_submit_setting_is_always_defined(bot):
     assert isinstance(bot.stop_before_submit, bool)
+
+
+# ---------- N: the apply_filters error dialog passes a title string ---------------
+def test_apply_filters_error_dialog_passes_title_and_buttons(bot, monkeypatch):
+    '''#149: the button list was passed as the dialog title, which crashed on Windows.'''
+    calls = []
+
+    class FakePyAutoGui:
+        def confirm(self, *args, **kwargs):
+            calls.append((args, kwargs))
+            return "Look's good, Continue"
+
+    class FailingWait:
+        def until(self, *args, **kwargs):
+            raise RuntimeError("show results button not found")
+
+    monkeypatch.setattr(bot, "set_search_location", lambda: None)
+    monkeypatch.setattr(bot, "wait", FailingWait())
+    monkeypatch.setattr(bot, "pyautogui", FakePyAutoGui())
+    monkeypatch.setattr(bot, "print_lg", lambda *a, **k: None)
+
+    bot.apply_filters()
+
+    assert len(calls) == 1
+    args, kwargs = calls[0]
+    title = args[1] if len(args) > 1 else kwargs.get("title")
+    buttons = args[2] if len(args) > 2 else kwargs.get("buttons")
+    assert isinstance(title, str) and title
+    assert isinstance(buttons, list) and len(buttons) == 2
+    assert "show results button not found" in args[0]
